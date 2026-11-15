@@ -25,10 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.receipttracker.data.Expense
-import com.example.receipttracker.data.ExpenseSummaries
 import com.example.receipttracker.data.FakeExpenseStore
-import com.example.receipttracker.data.formattedTotal
+import com.example.receipttracker.domain.model.Expense
+import com.example.receipttracker.domain.model.ExpenseSummaries
+import com.example.receipttracker.domain.model.formattedTotal
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter

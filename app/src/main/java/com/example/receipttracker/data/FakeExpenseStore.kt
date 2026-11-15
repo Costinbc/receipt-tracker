@@ -1,6 +1,8 @@
 package com.example.receipttracker.data
 
 import androidx.compose.runtime.mutableStateListOf
+import com.example.receipttracker.domain.model.Category
+import com.example.receipttracker.domain.model.Expense
 import java.time.LocalDate
 
 /**

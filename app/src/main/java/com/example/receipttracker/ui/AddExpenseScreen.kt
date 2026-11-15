@@ -28,8 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.receipttracker.data.Category
-import com.example.receipttracker.data.Expense
+import com.example.receipttracker.domain.model.Category
+import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 import java.time.LocalDate
 

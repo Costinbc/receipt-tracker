@@ -1,4 +1,4 @@
-package com.example.receipttracker.data
+package com.example.receipttracker.domain.model
 
 import java.time.LocalDate
 
