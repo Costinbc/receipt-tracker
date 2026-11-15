@@ -1,4 +1,4 @@
-package com.example.receipttracker.ui
+package com.example.receipttracker.ui.detail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,13 +18,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.receipttracker.data.FakeExpenseStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.receipttracker.data.SeedExpenses
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.formattedTotal
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
@@ -32,9 +35,22 @@ import java.time.format.DateTimeFormatter
 
 private val dateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")
 
+@Composable
+fun ExpenseDetailRoute(
+    expenseId: Long,
+    onBack: () -> Unit,
+    viewModel: ExpenseDetailViewModel =
+        viewModel(factory = ExpenseDetailViewModel.factory(expenseId)),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    ExpenseDetailScreen(uiState, onBack)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpenseDetailScreen(expense: Expense?, onBack: () -> Unit) {
+fun ExpenseDetailScreen(uiState: ExpenseDetailUiState, onBack: () -> Unit) {
+    val expense = uiState.expense
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -49,7 +65,10 @@ fun ExpenseDetailScreen(expense: Expense?, onBack: () -> Unit) {
                     .fillMaxSize()
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center,
-            ) { Text("Expense not found") }
+            ) {
+                // Nothing while loading, so we never flash "not found" at a row that exists.
+                if (!uiState.isLoading) Text("Expense not found")
+            }
             return@Scaffold
         }
 
@@ -106,6 +125,9 @@ private fun DetailField(label: String, value: String) {
 @Composable
 private fun ExpenseDetailPreview() {
     ReceiptTrackerTheme {
-        ExpenseDetailScreen(FakeExpenseStore.expenses.first(), onBack = {})
+        ExpenseDetailScreen(
+            uiState = ExpenseDetailUiState(SeedExpenses.all().first(), isLoading = false),
+            onBack = {},
+        )
     }
 }

@@ -1,19 +1,18 @@
 package com.example.receipttracker.data
 
-import androidx.compose.runtime.mutableStateListOf
 import com.example.receipttracker.domain.model.Category
 import com.example.receipttracker.domain.model.Expense
 import java.time.LocalDate
 
 /**
- * Prototype-only, in-memory store with hardcoded data.
- * Nothing here survives process death; Room and a repository replace it in Labs 4-7.
+ * Demo rows, so an empty install still shows something.
+ *
+ * Dates are relative to today rather than fixed, otherwise every expense falls out of the current
+ * month and the monthly summary reads "Nothing yet" a few weeks after we write this.
  */
-object FakeExpenseStore {
+object SeedExpenses {
 
-    private val today = LocalDate.now()
-
-    val expenses = mutableStateListOf(
+    fun all(today: LocalDate = LocalDate.now()): List<Expense> = listOf(
         Expense(1, "Lidl", 18745, "RON", today, Category.GROCERIES, "Weekly shopping"),
         Expense(2, "Bolt", 2310, "RON", today, Category.TRANSPORT),
         Expense(3, "Starbucks", 1950, "RON", today.minusDays(1), Category.FOOD, "Flat white"),
@@ -30,19 +29,4 @@ object FakeExpenseStore {
         Expense(14, "Carrefour", 9835, "RON", today.minusDays(18), Category.GROCERIES),
         Expense(15, "Netflix", 5999, "RON", today.minusDays(20), Category.OTHER, "Subscription"),
     )
-
-    // Newest date first; on the same date, the most recently added first.
-    private val newestFirst = compareByDescending<Expense> { it.date }.thenByDescending { it.id }
-
-    init {
-        expenses.sortWith(newestFirst)
-    }
-
-    fun find(id: Long): Expense? = expenses.firstOrNull { it.id == id }
-
-    fun add(expense: Expense) {
-        val nextId = (expenses.maxOfOrNull { it.id } ?: 0) + 1
-        expenses.add(expense.copy(id = nextId))
-        expenses.sortWith(newestFirst)
-    }
 }
