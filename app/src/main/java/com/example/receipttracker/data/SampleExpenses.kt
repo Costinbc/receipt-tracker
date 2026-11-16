@@ -5,12 +5,13 @@ import com.example.receipttracker.domain.model.Expense
 import java.time.LocalDate
 
 /**
- * Demo rows, so an empty install still shows something.
+ * Rows for previews and tests only. Nothing writes these to the database: a fresh install starts
+ * empty, because fake Romanian shops would otherwise end up syncing to the backend as real data.
  *
  * Dates are relative to today rather than fixed, otherwise every expense falls out of the current
  * month and the monthly summary reads "Nothing yet" a few weeks after we write this.
  */
-object SeedExpenses {
+object SampleExpenses {
 
     fun all(today: LocalDate = LocalDate.now()): List<Expense> = listOf(
         Expense(1, "Lidl", 18745, "RON", today, Category.GROCERIES, "Weekly shopping"),
