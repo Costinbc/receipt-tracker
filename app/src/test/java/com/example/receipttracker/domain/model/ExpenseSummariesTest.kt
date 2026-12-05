@@ -1,4 +1,4 @@
-package com.example.receipttracker.data
+package com.example.receipttracker.domain.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
