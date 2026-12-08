@@ -1,7 +1,10 @@
 package com.example.receipttracker.di
 
 import android.content.Context
+import com.example.receipttracker.BuildConfig
 import com.example.receipttracker.data.local.AppDatabase
+import com.example.receipttracker.data.remote.expenses.SupabaseAuthInterceptor
+import com.example.receipttracker.data.remote.expenses.SupabaseExpenseApi
 import com.example.receipttracker.data.remote.rates.FrankfurterApi
 import com.example.receipttracker.data.repository.DefaultExchangeRateRepository
 import com.example.receipttracker.data.repository.RoomExpenseRepository
@@ -63,15 +66,29 @@ object ServiceLocator {
             ).also { exchangeRateRepository = it }
         }
 
+    /**
+     * Null when no Supabase project is configured (the keys come from local.properties, which is
+     * not in git). The app is fully usable without it: sync simply has nowhere to go.
+     */
+    val supabaseExpenseApi: SupabaseExpenseApi? by lazy {
+        val url = BuildConfig.SUPABASE_URL
+        if (url.isBlank()) return@lazy null
+        // Its own client built from the shared one: the key must not ride along to other APIs.
+        val client = httpClient.newBuilder()
+            .addInterceptor(SupabaseAuthInterceptor(BuildConfig.SUPABASE_ANON_KEY))
+            .build()
+        retrofit(url.trimEnd('/') + "/", client).create(SupabaseExpenseApi::class.java)
+    }
+
     // Checked again inside the lock: two screens asking at once must not open two databases.
     private fun database(context: Context): AppDatabase =
         database ?: synchronized(this) {
             database ?: AppDatabase.build(context).also { database = it }
         }
 
-    private fun retrofit(baseUrl: String): Retrofit = Retrofit.Builder()
+    private fun retrofit(baseUrl: String, client: OkHttpClient = httpClient): Retrofit = Retrofit.Builder()
         .baseUrl(baseUrl)
-        .client(httpClient)
+        .client(client)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
 }
