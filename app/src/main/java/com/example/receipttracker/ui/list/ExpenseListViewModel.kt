@@ -10,9 +10,13 @@ import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.ExpenseSummaries
 import com.example.receipttracker.domain.model.ExpenseSummary
 import com.example.receipttracker.domain.repository.ExpenseRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import java.time.Clock
 import java.time.YearMonth
@@ -32,17 +36,34 @@ data class ExpenseListUiState(
  * In the prototype the screen called ExpenseSummaries.forMonth inside composition, so scrolling
  * re-summed the whole list on every frame and the app dropped frames once the list grew. Doing it
  * in a map over the repository flow means it runs once per data change instead of once per frame.
+ *
+ * The month is a flow too, not a value read once: otherwise an app left open across the 1st keeps
+ * showing last month until something is added.
  */
 class ExpenseListViewModel(
     repository: ExpenseRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
-    val uiState: StateFlow<ExpenseListUiState> = repository.observeExpenses()
-        .map { expenses ->
+    /**
+     * Re-reads the clock every minute rather than sleeping until the 1st. A coroutine delay counts
+     * uptime, which stops while the phone is in deep sleep, so a month-long delay could fire days
+     * late; a short poll also picks up time zone and manual clock changes. It only runs while the
+     * list is on screen, and distinctUntilChanged means the summary is recomputed once a month,
+     * not once a minute.
+     */
+    private val currentMonth: Flow<YearMonth> = flow {
+        while (true) {
+            emit(YearMonth.now(clock))
+            delay(MONTH_CHECK_INTERVAL_MS)
+        }
+    }.distinctUntilChanged()
+
+    val uiState: StateFlow<ExpenseListUiState> =
+        combine(repository.observeExpenses(), currentMonth) { expenses, month ->
             ExpenseListUiState(
                 expenses = expenses,
-                summary = ExpenseSummaries.forMonth(expenses, YearMonth.now(clock)),
+                summary = ExpenseSummaries.forMonth(expenses, month),
             )
         }
         .stateIn(
@@ -53,6 +74,8 @@ class ExpenseListViewModel(
         )
 
     companion object {
+        const val MONTH_CHECK_INTERVAL_MS = 60_000L
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer { ExpenseListViewModel(ServiceLocator.expenseRepository) }
         }

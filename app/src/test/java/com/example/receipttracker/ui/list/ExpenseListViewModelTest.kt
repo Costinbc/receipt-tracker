@@ -7,12 +7,18 @@ import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.MoneyTotal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 class ExpenseListViewModelTest {
@@ -64,6 +70,32 @@ class ExpenseListViewModelTest {
         assertEquals(1, requireNotNull(viewModel.uiState.value.summary).expenseCount)
         assertEquals(1, viewModel.uiState.value.expenses.size)
     }
+
+    @Test
+    fun `moves to the new month at the turn of the month without any new data`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val clock = MutableClock(LocalDateTime.of(2026, 3, 31, 23, 59, 30).toInstant(ZoneOffset.UTC))
+            val repository = FakeExpenseRepository(listOf(expense(1, 5_000, "RON", LocalDate.of(2026, 3, 31))))
+            val viewModel = ExpenseListViewModel(repository, clock)
+
+            backgroundScope.launchCollecting(viewModel)
+            assertEquals(YearMonth.of(2026, 3), viewModel.uiState.value.summary?.month)
+            assertEquals(1, viewModel.uiState.value.summary?.expenseCount)
+
+            clock.instant = LocalDateTime.of(2026, 4, 1, 0, 0, 30).toInstant(ZoneOffset.UTC)
+            advanceTimeBy(ExpenseListViewModel.MONTH_CHECK_INTERVAL_MS)
+            runCurrent()
+
+            assertEquals(YearMonth.of(2026, 4), viewModel.uiState.value.summary?.month)
+            assertEquals(0, viewModel.uiState.value.summary?.expenseCount)
+        }
+}
+
+/** A clock the test can move forward, which Clock.fixed cannot. */
+private class MutableClock(var instant: Instant, private val zone: ZoneId = ZoneOffset.UTC) : Clock() {
+    override fun getZone(): ZoneId = zone
+    override fun withZone(zone: ZoneId): Clock = MutableClock(instant, zone)
+    override fun instant(): Instant = instant
 }
 
 /** The state only produces values while something is collecting it, which is the point of it. */

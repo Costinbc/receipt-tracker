@@ -6,6 +6,7 @@ import com.example.receipttracker.data.repository.FakeExpenseRepository
 import com.example.receipttracker.domain.model.Category
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +90,23 @@ class AddExpenseViewModelTest {
         assertEquals(LocalDate.of(2026, 3, 15), expense.date)
         assertEquals(1, saved)
     }
+
+    @Test
+    fun `a second tap while the first save is still running does not insert twice`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeExpenseRepository(addDelayMillis = 1_000)
+            val viewModel = viewModel(repository)
+            backgroundScope.launchCollecting(viewModel)
+
+            viewModel.onMerchantChange("Lidl")
+            viewModel.onTotalChange("10")
+            viewModel.save()
+            assertFalse(viewModel.uiState.value.canSave)
+            viewModel.save()
+
+            advanceUntilIdle()
+            assertEquals(1, repository.current.size)
+        }
 
     @Test
     fun `does nothing when save is pressed on an incomplete form`() = runTest(mainDispatcherRule.dispatcher) {

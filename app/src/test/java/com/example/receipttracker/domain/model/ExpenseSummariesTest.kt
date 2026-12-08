@@ -138,6 +138,14 @@ class ExpenseSummariesTest {
         assertEquals("187,45 RON", amount.formatted(Locale.forLanguageTag("ro-RO")))
     }
 
+    @Test
+    fun `a row formats exactly like the month card above it`() {
+        val romanian = Locale.forLanguageTag("ro-RO")
+        val row = expense(18745)
+
+        assertEquals(MoneyTotal("RON", 18745).formatted(romanian), row.formattedTotal(romanian))
+    }
+
     private fun expense(
         totalMinor: Long,
         currency: String = "RON",
