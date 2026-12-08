@@ -3,6 +3,7 @@ package com.example.receipttracker.ui.add
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -131,7 +132,10 @@ class AddExpenseViewModel(
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                AddExpenseViewModel(ServiceLocator.expenseRepository, createSavedStateHandle())
+                AddExpenseViewModel(
+                    ServiceLocator.expenseRepository(checkNotNull(this[APPLICATION_KEY])),
+                    createSavedStateHandle(),
+                )
             }
         }
     }
