@@ -1,4 +1,4 @@
-package com.example.receipttracker.ui
+package com.example.receipttracker.ui.list
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,25 +20,43 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.receipttracker.data.Expense
-import com.example.receipttracker.data.ExpenseSummaries
-import com.example.receipttracker.data.FakeExpenseStore
-import com.example.receipttracker.data.formattedTotal
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.receipttracker.data.SeedExpenses
+import com.example.receipttracker.domain.model.Expense
+import com.example.receipttracker.domain.model.ExpenseSummaries
+import com.example.receipttracker.domain.model.ExpenseSummary
+import com.example.receipttracker.domain.model.formattedTotal
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 
+/**
+ * Owns the ViewModel so that [ExpenseListScreen] stays a pure function of its state, which is what
+ * lets @Preview and the UI tests render it without one.
+ */
+@Composable
+fun ExpenseListRoute(
+    onExpenseClick: (Long) -> Unit,
+    onAddClick: () -> Unit,
+    viewModel: ExpenseListViewModel = viewModel(factory = ExpenseListViewModel.Factory),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    ExpenseListScreen(uiState, onExpenseClick, onAddClick)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseListScreen(
-    expenses: List<Expense>,
+    uiState: ExpenseListUiState,
     onExpenseClick: (Long) -> Unit,
     onAddClick: () -> Unit,
 ) {
@@ -54,8 +72,8 @@ fun ExpenseListScreen(
                 .padding(innerPadding),
             contentPadding = PaddingValues(bottom = 88.dp),
         ) {
-            item { MonthSummary(expenses) }
-            items(expenses, key = { it.id }) { expense ->
+            uiState.summary?.let { item { MonthSummary(it) } }
+            items(uiState.expenses, key = { it.id }) { expense ->
                 ExpenseRow(expense, onClick = { onExpenseClick(expense.id) })
                 HorizontalDivider()
             }
@@ -64,10 +82,7 @@ fun ExpenseListScreen(
 }
 
 @Composable
-private fun MonthSummary(expenses: List<Expense>) {
-    // One total per currency: converting would need exchange rates, which we may not have offline.
-    val summary = ExpenseSummaries.forMonth(expenses, YearMonth.now())
-
+private fun MonthSummary(summary: ExpenseSummary) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -115,7 +130,16 @@ private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
 @Preview(showBackground = true)
 @Composable
 private fun ExpenseListPreview() {
+    val expenses = SeedExpenses.all()
     ReceiptTrackerTheme {
-        ExpenseListScreen(FakeExpenseStore.expenses, onExpenseClick = {}, onAddClick = {})
+        ExpenseListScreen(
+            uiState = ExpenseListUiState(
+                expenses = expenses,
+                // One total per currency: converting needs rates we may not have offline.
+                summary = ExpenseSummaries.forMonth(expenses, YearMonth.now()),
+            ),
+            onExpenseClick = {},
+            onAddClick = {},
+        )
     }
 }

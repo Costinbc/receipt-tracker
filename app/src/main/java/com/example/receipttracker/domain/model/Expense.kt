@@ -1,6 +1,7 @@
-package com.example.receipttracker.data
+package com.example.receipttracker.domain.model
 
 import java.time.LocalDate
+import java.util.Locale
 
 enum class Category(val label: String) {
     FOOD("Food"),
@@ -23,4 +24,6 @@ data class Expense(
     val receiptPhoto: String? = null,
 )
 
-fun Expense.formattedTotal(): String = "%.2f %s".format(totalMinor / 100.0, currency)
+/** Same path as the month card, so a row and the summary above it can never format differently. */
+fun Expense.formattedTotal(locale: Locale = Locale.getDefault()): String =
+    MoneyTotal(currency, totalMinor).formatted(locale)
