@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.receipttracker.di.ServiceLocator
 import com.example.receipttracker.domain.model.Category
+import com.example.receipttracker.domain.model.Currencies
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.parseTotalMinor
 import com.example.receipttracker.domain.repository.ExpenseRepository
@@ -29,6 +30,7 @@ data class AddExpenseUiState(
     val merchant: String = "",
     val total: String = "",
     val category: Category = Category.OTHER,
+    val currency: String = Currencies.HOME,
     val note: String = "",
     val isSaving: Boolean = false,
 ) {
@@ -59,15 +61,19 @@ class AddExpenseViewModel(
     // so restoring "saving" would leave the button disabled forever.
     private val isSaving = MutableStateFlow(false)
 
-    val uiState: StateFlow<AddExpenseUiState> = combine(
+    private val form: Flow<AddExpenseUiState> = combine(
         savedStateHandle.getStateFlow(KEY_MERCHANT, ""),
         savedStateHandle.getStateFlow(KEY_TOTAL, ""),
         // Stored by name: the handle holds the same types a Bundle can, and an enum is not one.
         savedStateHandle.getStateFlow(KEY_CATEGORY, Category.OTHER.name),
+        savedStateHandle.getStateFlow(KEY_CURRENCY, Currencies.HOME),
         savedStateHandle.getStateFlow(KEY_NOTE, ""),
-        isSaving,
-    ) { merchant, total, category, note, saving ->
-        AddExpenseUiState(merchant, total, Category.valueOf(category), note, saving)
+    ) { merchant, total, category, currency, note ->
+        AddExpenseUiState(merchant, total, Category.valueOf(category), currency, note)
+    }
+
+    val uiState: StateFlow<AddExpenseUiState> = combine(form, isSaving) { form, saving ->
+        form.copy(isSaving = saving)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -84,6 +90,10 @@ class AddExpenseViewModel(
 
     fun onCategoryChange(value: Category) {
         savedStateHandle[KEY_CATEGORY] = value.name
+    }
+
+    fun onCurrencyChange(value: String) {
+        savedStateHandle[KEY_CURRENCY] = value
     }
 
     fun onNoteChange(value: String) {
@@ -107,7 +117,7 @@ class AddExpenseViewModel(
                         id = 0, // the store assigns the real id
                         merchant = state.merchant.trim(),
                         totalMinor = totalMinor,
-                        currency = DEFAULT_CURRENCY,
+                        currency = state.currency,
                         date = LocalDate.now(clock),
                         category = state.category,
                         note = state.note.trim(),
@@ -122,12 +132,10 @@ class AddExpenseViewModel(
     }
 
     companion object {
-        // Until the currency selector lands, everything typed by hand is in local currency.
-        const val DEFAULT_CURRENCY = "RON"
-
         private const val KEY_MERCHANT = "merchant"
         private const val KEY_TOTAL = "total"
         private const val KEY_CATEGORY = "category"
+        private const val KEY_CURRENCY = "currency"
         private const val KEY_NOTE = "note"
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {

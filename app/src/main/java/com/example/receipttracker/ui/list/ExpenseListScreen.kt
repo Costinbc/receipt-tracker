@@ -30,15 +30,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.receipttracker.data.SampleExpenses
+import com.example.receipttracker.domain.model.Currencies
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.ExpenseSummaries
 import com.example.receipttracker.domain.model.ExpenseSummary
+import com.example.receipttracker.domain.model.MoneyTotal
 import com.example.receipttracker.domain.model.formattedTotal
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
+private val shortDateFormat = DateTimeFormatter.ofPattern("d MMM")
 
 /**
  * Owns the ViewModel so that [ExpenseListScreen] stays a pure function of its state, which is what
@@ -78,7 +82,7 @@ fun ExpenseListScreen(
             if (uiState.summary != null && uiState.expenses.isEmpty()) {
                 item { EmptyState() }
             } else {
-                uiState.summary?.let { item { MonthSummary(it) } }
+                uiState.summary?.let { item { MonthSummary(it, uiState.conversion) } }
                 items(uiState.expenses, key = { it.id }) { expense ->
                     ExpenseRow(expense, onClick = { onExpenseClick(expense.id) })
                     HorizontalDivider()
@@ -108,7 +112,7 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun MonthSummary(summary: ExpenseSummary) {
+private fun MonthSummary(summary: ExpenseSummary, conversion: Conversion) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -127,8 +131,26 @@ private fun MonthSummary(summary: ExpenseSummary) {
                     fontWeight = FontWeight.Bold,
                 )
             }
+            when (conversion) {
+                Conversion.NotNeeded -> Unit
+                // Says why instead of hiding it, so a missing total offline does not look like a bug.
+                Conversion.Unavailable -> ConversionNote("Connect once to see the total in ${Currencies.HOME}")
+                is Conversion.Available -> ConversionNote(
+                    "≈ ${conversion.total.formatted()} · rates from ${conversion.ratesDate.format(shortDateFormat)}",
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ConversionNote(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 @Composable
@@ -161,8 +183,8 @@ private fun ExpenseListPreview() {
         ExpenseListScreen(
             uiState = ExpenseListUiState(
                 expenses = expenses,
-                // One total per currency: converting needs rates we may not have offline.
                 summary = ExpenseSummaries.forMonth(expenses, YearMonth.now()),
+                conversion = Conversion.Available(MoneyTotal("RON", 54_210), LocalDate.now()),
             ),
             onExpenseClick = {},
             onAddClick = {},

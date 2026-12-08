@@ -1,9 +1,11 @@
 package com.example.receipttracker.ui.list
 
 import com.example.receipttracker.MainDispatcherRule
+import com.example.receipttracker.data.repository.FakeExchangeRateRepository
 import com.example.receipttracker.data.repository.FakeExpenseRepository
 import com.example.receipttracker.domain.model.Category
 import com.example.receipttracker.domain.model.Expense
+import com.example.receipttracker.domain.model.ExchangeRates
 import com.example.receipttracker.domain.model.MoneyTotal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -11,9 +13,11 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import java.math.BigDecimal
 import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -45,7 +49,7 @@ class ExpenseListViewModelTest {
                 expense(4, 99_999, "RON", LocalDate.of(2026, 2, 28)), // last month, ignored
             )
         )
-        val viewModel = ExpenseListViewModel(repository, clock)
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
 
         backgroundScope.launchCollecting(viewModel)
 
@@ -60,7 +64,7 @@ class ExpenseListViewModelTest {
     @Test
     fun `recomputes when an expense is added`() = runTest(mainDispatcherRule.dispatcher) {
         val repository = FakeExpenseRepository()
-        val viewModel = ExpenseListViewModel(repository, clock)
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
 
         backgroundScope.launchCollecting(viewModel)
         assertEquals(0, requireNotNull(viewModel.uiState.value.summary).expenseCount)
@@ -76,7 +80,7 @@ class ExpenseListViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             val clock = MutableClock(LocalDateTime.of(2026, 3, 31, 23, 59, 30).toInstant(ZoneOffset.UTC))
             val repository = FakeExpenseRepository(listOf(expense(1, 5_000, "RON", LocalDate.of(2026, 3, 31))))
-            val viewModel = ExpenseListViewModel(repository, clock)
+            val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
 
             backgroundScope.launchCollecting(viewModel)
             assertEquals(YearMonth.of(2026, 3), viewModel.uiState.value.summary?.month)
@@ -89,6 +93,78 @@ class ExpenseListViewModelTest {
             assertEquals(YearMonth.of(2026, 4), viewModel.uiState.value.summary?.month)
             assertEquals(0, viewModel.uiState.value.summary?.expenseCount)
         }
+
+    // 1 RON = 0.2 EUR, published on 13 March, downloaded on the morning of the 15th.
+    private val rates = ExchangeRates(
+        base = "RON",
+        date = LocalDate.of(2026, 3, 13),
+        fetchedAt = clock.instant().minus(Duration.ofHours(1)),
+        rates = mapOf("EUR" to BigDecimal("0.2")),
+    )
+
+    @Test
+    fun `adds a dated home-currency total when the month has foreign expenses`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeExpenseRepository(
+                listOf(
+                    expense(1, 10_000, "RON", LocalDate.of(2026, 3, 2)),
+                    expense(2, 1_000, "EUR", LocalDate.of(2026, 3, 9)),
+                )
+            )
+            val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(rates), clock)
+
+            backgroundScope.launchCollecting(viewModel)
+
+            assertEquals(
+                Conversion.Available(MoneyTotal("RON", 15_000), LocalDate.of(2026, 3, 13)),
+                viewModel.uiState.value.conversion,
+            )
+        }
+
+    @Test
+    fun `says the total is unavailable when there are no rates yet`() = runTest(mainDispatcherRule.dispatcher) {
+        val repository = FakeExpenseRepository(listOf(expense(1, 1_000, "EUR", LocalDate.of(2026, 3, 9))))
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
+
+        backgroundScope.launchCollecting(viewModel)
+
+        assertEquals(Conversion.Unavailable, viewModel.uiState.value.conversion)
+    }
+
+    @Test
+    fun `needs no conversion when everything is in the home currency`() = runTest(mainDispatcherRule.dispatcher) {
+        val repository = FakeExpenseRepository(listOf(expense(1, 1_000, "RON", LocalDate.of(2026, 3, 9))))
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
+
+        backgroundScope.launchCollecting(viewModel)
+
+        assertEquals(Conversion.NotNeeded, viewModel.uiState.value.conversion)
+    }
+
+    @Test
+    fun `downloads rates when none are cached`() = runTest(mainDispatcherRule.dispatcher) {
+        val exchangeRates = FakeExchangeRateRepository()
+        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, clock)
+
+        assertEquals(1, exchangeRates.refreshCount)
+    }
+
+    @Test
+    fun `does not download again while the cached rates are fresh`() = runTest(mainDispatcherRule.dispatcher) {
+        val exchangeRates = FakeExchangeRateRepository(rates)
+        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, clock)
+
+        assertEquals(0, exchangeRates.refreshCount)
+    }
+
+    @Test
+    fun `downloads again once the cached rates are older than the limit`() = runTest(mainDispatcherRule.dispatcher) {
+        val old = rates.copy(fetchedAt = clock.instant().minus(ExpenseListViewModel.RATES_MAX_AGE).minusSeconds(1))
+        val exchangeRates = FakeExchangeRateRepository(old)
+        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, clock)
+
+        assertEquals(1, exchangeRates.refreshCount)
+    }
 }
 
 /** A clock the test can move forward, which Clock.fixed cannot. */
