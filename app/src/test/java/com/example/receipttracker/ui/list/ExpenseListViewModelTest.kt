@@ -1,8 +1,10 @@
 package com.example.receipttracker.ui.list
 
 import com.example.receipttracker.MainDispatcherRule
+import com.example.receipttracker.data.repository.FakeBudgetRepository
 import com.example.receipttracker.data.repository.FakeExchangeRateRepository
 import com.example.receipttracker.data.repository.FakeExpenseRepository
+import com.example.receipttracker.domain.model.BudgetLevel
 import com.example.receipttracker.domain.model.Category
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.ExchangeRates
@@ -13,6 +15,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import java.math.BigDecimal
 import org.junit.Rule
 import org.junit.Test
@@ -49,7 +52,7 @@ class ExpenseListViewModelTest {
                 expense(4, 99_999, "RON", LocalDate.of(2026, 2, 28)), // last month, ignored
             )
         )
-        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), FakeBudgetRepository(), clock)
 
         backgroundScope.launchCollecting(viewModel)
 
@@ -64,7 +67,7 @@ class ExpenseListViewModelTest {
     @Test
     fun `recomputes when an expense is added`() = runTest(mainDispatcherRule.dispatcher) {
         val repository = FakeExpenseRepository()
-        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), FakeBudgetRepository(), clock)
 
         backgroundScope.launchCollecting(viewModel)
         assertEquals(0, requireNotNull(viewModel.uiState.value.summary).expenseCount)
@@ -80,7 +83,7 @@ class ExpenseListViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             val clock = MutableClock(LocalDateTime.of(2026, 3, 31, 23, 59, 30).toInstant(ZoneOffset.UTC))
             val repository = FakeExpenseRepository(listOf(expense(1, 5_000, "RON", LocalDate.of(2026, 3, 31))))
-            val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
+            val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), FakeBudgetRepository(), clock)
 
             backgroundScope.launchCollecting(viewModel)
             assertEquals(YearMonth.of(2026, 3), viewModel.uiState.value.summary?.month)
@@ -111,7 +114,7 @@ class ExpenseListViewModelTest {
                     expense(2, 1_000, "EUR", LocalDate.of(2026, 3, 9)),
                 )
             )
-            val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(rates), clock)
+            val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(rates), FakeBudgetRepository(), clock)
 
             backgroundScope.launchCollecting(viewModel)
 
@@ -124,7 +127,7 @@ class ExpenseListViewModelTest {
     @Test
     fun `says the total is unavailable when there are no rates yet`() = runTest(mainDispatcherRule.dispatcher) {
         val repository = FakeExpenseRepository(listOf(expense(1, 1_000, "EUR", LocalDate.of(2026, 3, 9))))
-        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), FakeBudgetRepository(), clock)
 
         backgroundScope.launchCollecting(viewModel)
 
@@ -134,7 +137,7 @@ class ExpenseListViewModelTest {
     @Test
     fun `needs no conversion when everything is in the home currency`() = runTest(mainDispatcherRule.dispatcher) {
         val repository = FakeExpenseRepository(listOf(expense(1, 1_000, "RON", LocalDate.of(2026, 3, 9))))
-        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), clock)
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), FakeBudgetRepository(), clock)
 
         backgroundScope.launchCollecting(viewModel)
 
@@ -144,7 +147,7 @@ class ExpenseListViewModelTest {
     @Test
     fun `downloads rates when none are cached`() = runTest(mainDispatcherRule.dispatcher) {
         val exchangeRates = FakeExchangeRateRepository()
-        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, clock)
+        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, FakeBudgetRepository(), clock)
 
         assertEquals(1, exchangeRates.refreshCount)
     }
@@ -152,7 +155,7 @@ class ExpenseListViewModelTest {
     @Test
     fun `does not download again while the cached rates are fresh`() = runTest(mainDispatcherRule.dispatcher) {
         val exchangeRates = FakeExchangeRateRepository(rates)
-        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, clock)
+        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, FakeBudgetRepository(), clock)
 
         assertEquals(0, exchangeRates.refreshCount)
     }
@@ -161,9 +164,46 @@ class ExpenseListViewModelTest {
     fun `downloads again once the cached rates are older than the limit`() = runTest(mainDispatcherRule.dispatcher) {
         val old = rates.copy(fetchedAt = clock.instant().minus(ExpenseListViewModel.RATES_MAX_AGE).minusSeconds(1))
         val exchangeRates = FakeExchangeRateRepository(old)
-        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, clock)
+        ExpenseListViewModel(FakeExpenseRepository(), exchangeRates, FakeBudgetRepository(), clock)
 
         assertEquals(1, exchangeRates.refreshCount)
+    }
+
+    @Test
+    fun `shows how much of the budget the month has used`() = runTest(mainDispatcherRule.dispatcher) {
+        val repository = FakeExpenseRepository(listOf(expense(1, 120_000, "RON", LocalDate.of(2026, 3, 9))))
+        val budget = FakeBudgetRepository(limitMinor = 150_000)
+        val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), budget, clock)
+
+        backgroundScope.launchCollecting(viewModel)
+
+        val status = requireNotNull(viewModel.uiState.value.budgetStatus)
+        assertEquals(BudgetLevel.NEAR, status.level)
+        assertEquals(0.8f, status.fraction)
+    }
+
+    @Test
+    fun `keeps the budget but no status while foreign amounts cannot be converted`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeExpenseRepository(listOf(expense(1, 1_000, "EUR", LocalDate.of(2026, 3, 9))))
+            val budget = FakeBudgetRepository(limitMinor = 150_000)
+            val viewModel = ExpenseListViewModel(repository, FakeExchangeRateRepository(), budget, clock)
+
+            backgroundScope.launchCollecting(viewModel)
+
+            assertEquals(MoneyTotal("RON", 150_000), viewModel.uiState.value.budgetLimit)
+            assertNull(viewModel.uiState.value.budgetStatus)
+        }
+
+    @Test
+    fun `setting the budget stores it`() = runTest(mainDispatcherRule.dispatcher) {
+        val budget = FakeBudgetRepository()
+        val viewModel = ExpenseListViewModel(FakeExpenseRepository(), FakeExchangeRateRepository(), budget, clock)
+        backgroundScope.launchCollecting(viewModel)
+
+        viewModel.setBudget(200_000)
+
+        assertEquals(MoneyTotal("RON", 200_000), viewModel.uiState.value.budgetLimit)
     }
 }
 

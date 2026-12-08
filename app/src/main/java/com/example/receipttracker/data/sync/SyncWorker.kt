@@ -19,6 +19,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val syncer = ServiceLocator.expenseSyncer(applicationContext) ?: return Result.success()
         return try {
             syncer.sync()
+            // Another phone may have added expenses that cross the budget.
+            ServiceLocator.budgetAlertChecker(applicationContext).check()
             Result.success()
         } catch (e: CancellationException) {
             throw e

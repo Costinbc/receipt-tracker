@@ -1,5 +1,10 @@
 package com.example.receipttracker.ui.list
 
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,36 +15,54 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.receipttracker.data.SampleExpenses
+import com.example.receipttracker.domain.model.BudgetLevel
+import com.example.receipttracker.domain.model.BudgetStatus
 import com.example.receipttracker.domain.model.Currencies
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.ExpenseSummaries
 import com.example.receipttracker.domain.model.ExpenseSummary
 import com.example.receipttracker.domain.model.MoneyTotal
 import com.example.receipttracker.domain.model.formattedTotal
+import com.example.receipttracker.domain.model.parseTotalMinor
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val shortDateFormat = DateTimeFormatter.ofPattern("d MMM")
@@ -55,8 +78,32 @@ fun ExpenseListRoute(
     viewModel: ExpenseListViewModel = viewModel(factory = ExpenseListViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ExpenseListScreen(uiState, onExpenseClick, onAddClick)
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(notificationsAllowed(context)) }
+    // Re-read on every return to the app: the user may have changed it in system settings.
+    LifecycleResumeEffect(Unit) {
+        notificationsAllowed = notificationsAllowed(context)
+        onPauseOrDispose {}
+    }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsAllowed = it
+    }
+    ExpenseListScreen(
+        uiState = uiState,
+        notificationsAllowed = notificationsAllowed,
+        onExpenseClick = onExpenseClick,
+        onAddClick = onAddClick,
+        onSetBudget = { limitMinor ->
+            viewModel.setBudget(limitMinor)
+            // Asked here, when the user wants alerts, not at first launch with no context.
+            if (limitMinor != null && !notificationsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+    )
 }
+
+private fun notificationsAllowed(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +111,20 @@ fun ExpenseListScreen(
     uiState: ExpenseListUiState,
     onExpenseClick: (Long) -> Unit,
     onAddClick: () -> Unit,
+    notificationsAllowed: Boolean = true,
+    onSetBudget: (Long?) -> Unit = {},
 ) {
+    var editingBudget by rememberSaveable { mutableStateOf(false) }
+    if (editingBudget) {
+        BudgetDialog(
+            current = uiState.budgetLimit,
+            onSave = {
+                editingBudget = false
+                onSetBudget(it)
+            },
+            onDismiss = { editingBudget = false },
+        )
+    }
     Scaffold(
         topBar = { TopAppBar(title = { Text("Expenses") }) },
         floatingActionButton = {
@@ -82,7 +142,13 @@ fun ExpenseListScreen(
             if (uiState.summary != null && uiState.expenses.isEmpty()) {
                 item { EmptyState() }
             } else {
-                uiState.summary?.let { item { MonthSummary(it, uiState.conversion) } }
+                uiState.summary?.let {
+                    item {
+                        MonthSummary(it, uiState.conversion) {
+                            BudgetSection(uiState, notificationsAllowed, onEdit = { editingBudget = true })
+                        }
+                    }
+                }
                 items(uiState.expenses, key = { it.id }) { expense ->
                     ExpenseRow(expense, onClick = { onExpenseClick(expense.id) })
                     HorizontalDivider()
@@ -112,7 +178,7 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun MonthSummary(summary: ExpenseSummary, conversion: Conversion) {
+private fun MonthSummary(summary: ExpenseSummary, conversion: Conversion, budget: @Composable () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -139,8 +205,84 @@ private fun MonthSummary(summary: ExpenseSummary, conversion: Conversion) {
                     "≈ ${conversion.total.formatted()} · rates from ${conversion.ratesDate.format(shortDateFormat)}",
                 )
             }
+            budget()
         }
     }
+}
+
+@Composable
+private fun BudgetSection(uiState: ExpenseListUiState, notificationsAllowed: Boolean, onEdit: () -> Unit) {
+    val limit = uiState.budgetLimit
+    if (limit == null) {
+        TextButton(onClick = onEdit, contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Text("Set a monthly budget")
+        }
+        return
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .clickable(onClickLabel = "Change budget", onClick = onEdit),
+    ) {
+        val status = uiState.budgetStatus
+        if (status == null) {
+            ConversionNote("Budget ${limit.formatted()} · connect once to compare")
+        } else {
+            val over = status.level == BudgetLevel.OVER
+            val color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            LinearProgressIndicator(
+                progress = { status.fraction.coerceAtMost(1f) },
+                color = color,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "${(status.fraction * 100).roundToInt()}% of ${limit.formatted()} budget",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = if (status.level == BudgetLevel.UNDER) FontWeight.Normal else FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        if (!notificationsAllowed) {
+            Text(
+                "Notifications are off, so budget warnings only show here",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BudgetDialog(current: MoneyTotal?, onSave: (Long?) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable {
+        mutableStateOf(current?.let { BigDecimal.valueOf(it.amountMinor, 2).toPlainString() } ?: "")
+    }
+    val parsed = parseTotalMinor(text)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Monthly budget") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("Amount in ${Currencies.HOME}") },
+                singleLine = true,
+                isError = text.isNotBlank() && parsed == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(parsed) }, enabled = parsed != null) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (current != null) TextButton(onClick = { onSave(null) }) { Text("Remove") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 @Composable
@@ -185,6 +327,8 @@ private fun ExpenseListPreview() {
                 expenses = expenses,
                 summary = ExpenseSummaries.forMonth(expenses, YearMonth.now()),
                 conversion = Conversion.Available(MoneyTotal("RON", 54_210), LocalDate.now()),
+                budgetLimit = MoneyTotal("RON", 60_000),
+                budgetStatus = BudgetStatus(MoneyTotal("RON", 60_000), MoneyTotal("RON", 54_210)),
             ),
             onExpenseClick = {},
             onAddClick = {},

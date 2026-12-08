@@ -56,7 +56,10 @@ class SyncSchedulerTest {
 
         scheduler.schedulePeriodic()
         scheduler.requestSync()
+        scheduler.requestBudgetCheck()
 
+        // The budget is local, so it is checked whether or not there is a server.
+        assertEquals(1, workManager.getWorkInfosForUniqueWork(SyncScheduler.BUDGET_CHECK).get().size)
         assertTrue(workManager.getWorkInfosForUniqueWork(SyncScheduler.SYNC_PERIODIC).get().isEmpty())
         assertTrue(workManager.getWorkInfosForUniqueWork(SyncScheduler.SYNC_NOW).get().isEmpty())
         assertEquals(1, workManager.getWorkInfosForUniqueWork(SyncScheduler.RATES_DAILY).get().size)

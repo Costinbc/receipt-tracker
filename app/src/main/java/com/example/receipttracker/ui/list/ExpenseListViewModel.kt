@@ -7,12 +7,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.receipttracker.di.ServiceLocator
+import com.example.receipttracker.domain.model.BudgetStatus
 import com.example.receipttracker.domain.model.Currencies
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.ExchangeRates
 import com.example.receipttracker.domain.model.ExpenseSummaries
 import com.example.receipttracker.domain.model.ExpenseSummary
 import com.example.receipttracker.domain.model.MoneyTotal
+import com.example.receipttracker.domain.model.totalInHome
+import com.example.receipttracker.domain.repository.BudgetRepository
 import com.example.receipttracker.domain.repository.ExchangeRateRepository
 import com.example.receipttracker.domain.repository.ExpenseRepository
 import kotlinx.coroutines.delay
@@ -39,6 +42,10 @@ data class ExpenseListUiState(
     val expenses: List<Expense> = emptyList(),
     val summary: ExpenseSummary? = null,
     val conversion: Conversion = Conversion.NotNeeded,
+    /** In the home currency; null when no budget is set. */
+    val budgetLimit: MoneyTotal? = null,
+    /** Null when there is no budget, or the month cannot be put in the home currency yet. */
+    val budgetStatus: BudgetStatus? = null,
 )
 
 /** Whether the month card can add a single home-currency total under the per-currency ones. */
@@ -66,6 +73,7 @@ sealed interface Conversion {
 class ExpenseListViewModel(
     repository: ExpenseRepository,
     private val exchangeRates: ExchangeRateRepository,
+    private val budget: BudgetRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
@@ -88,12 +96,20 @@ class ExpenseListViewModel(
     }.distinctUntilChanged()
 
     val uiState: StateFlow<ExpenseListUiState> =
-        combine(repository.observeExpenses(), currentMonth, exchangeRates.observeRates()) { expenses, month, rates ->
+        combine(
+            repository.observeExpenses(),
+            currentMonth,
+            exchangeRates.observeRates(),
+            budget.observeLimit(),
+        ) { expenses, month, rates, limitMinor ->
             val summary = ExpenseSummaries.forMonth(expenses, month)
+            val limit = limitMinor?.let { MoneyTotal(Currencies.HOME, it) }
             ExpenseListUiState(
                 expenses = expenses,
                 summary = summary,
                 conversion = conversionOf(summary, rates),
+                budgetLimit = limit,
+                budgetStatus = limit?.let { l -> summary.totalInHome(rates)?.let { BudgetStatus(l, it) } },
             )
         }
         .stateIn(
@@ -102,6 +118,11 @@ class ExpenseListViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = ExpenseListUiState(),
         )
+
+    /** [limitMinor] in the home currency, or null to remove the budget. */
+    fun setBudget(limitMinor: Long?) {
+        viewModelScope.launch { budget.setLimit(limitMinor) }
+    }
 
     /**
      * Best effort, and only when the cache is old: the bank publishes once per working day, so
@@ -132,6 +153,7 @@ class ExpenseListViewModel(
                 ExpenseListViewModel(
                     ServiceLocator.expenseRepository(context),
                     ServiceLocator.exchangeRateRepository(context),
+                    ServiceLocator.budgetRepository(context),
                 )
             }
         }

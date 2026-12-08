@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.receipttracker.budget.BudgetCheckWorker
 import java.util.concurrent.TimeUnit
 
 /**
@@ -36,6 +37,18 @@ class SyncScheduler(
         )
     }
 
+    /**
+     * After a local write. No network needed: the budget is checked against what is on the phone.
+     * REPLACE because only the newest data matters.
+     */
+    fun requestBudgetCheck() {
+        workManager.enqueueUniqueWork(
+            BUDGET_CHECK,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<BudgetCheckWorker>().build(),
+        )
+    }
+
     /** At app start. KEEP leaves an existing schedule alone instead of restarting its timer. */
     fun schedulePeriodic() {
         if (syncEnabled) {
@@ -58,6 +71,7 @@ class SyncScheduler(
         const val SYNC_NOW = "sync-now"
         const val SYNC_PERIODIC = "sync-periodic"
         const val RATES_DAILY = "rates-daily"
+        const val BUDGET_CHECK = "budget-check"
 
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     }
