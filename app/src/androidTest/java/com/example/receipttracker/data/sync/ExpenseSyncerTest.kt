@@ -94,6 +94,17 @@ class ExpenseSyncerTest {
     }
 
     @Test
+    fun pull_aDeleteFromAnotherPhoneLeavesNoTombstone() = runTest {
+        val id = dao.insert(entity("Lidl"))
+        syncer.sync()
+
+        server.deleteFromAnotherPhone(dao.getById(id)!!.remoteId)
+        syncer.sync()
+
+        assertNull(dao.getById(id))
+    }
+
+    @Test
     fun pull_asksOnlyForChangesAfterTheCursor() = runTest {
         cursor.value = Instant.parse("2026-12-08T10:00:00Z")
 
@@ -138,6 +149,10 @@ class ExpenseSyncerTest {
         fun addFromAnotherPhone(merchant: String, updatedAt: String) {
             val dto = entity(merchant).toDto().copy(updatedAt = updatedAt)
             rows[dto.id] = dto
+        }
+
+        fun deleteFromAnotherPhone(id: String) {
+            rows[id] = rows.getValue(id).copy(deleted = true, updatedAt = tick())
         }
 
         private fun tick(): String {

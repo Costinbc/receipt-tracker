@@ -23,6 +23,9 @@ class ExpenseSyncer(
     suspend fun sync() {
         push()
         pull()
+        // Last, and on every run: a delete pulled from another phone also leaves a tombstone,
+        // even when this phone had nothing to upload.
+        dao.purgeSyncedDeletes()
     }
 
     private suspend fun push() {
@@ -30,7 +33,6 @@ class ExpenseSyncer(
         if (pending.isEmpty()) return
         api.upsert(pending.map { it.toDto() })
         pending.forEach { dao.markSynced(it.remoteId, it.localRevision) }
-        dao.purgeSyncedDeletes()
     }
 
     private suspend fun pull() {
