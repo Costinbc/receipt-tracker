@@ -1,16 +1,30 @@
 package com.example.receipttracker.data.local
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
-@Database(entities = [ExpenseEntity::class], version = 1, exportSchema = true)
+/**
+ * Version history:
+ * 1 - expenses
+ * 2 - exchange_rates, a cache of the last downloaded rates. Only a new table, so Room can
+ *     generate the migration from the two exported schemas.
+ */
+@Database(
+    entities = [ExpenseEntity::class, ExchangeRateEntity::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun expenseDao(): ExpenseDao
+
+    abstract fun exchangeRateDao(): ExchangeRateDao
 
     companion object {
 

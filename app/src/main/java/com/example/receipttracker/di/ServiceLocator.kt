@@ -2,29 +2,76 @@ package com.example.receipttracker.di
 
 import android.content.Context
 import com.example.receipttracker.data.local.AppDatabase
+import com.example.receipttracker.data.remote.rates.FrankfurterApi
+import com.example.receipttracker.data.repository.DefaultExchangeRateRepository
 import com.example.receipttracker.data.repository.RoomExpenseRepository
+import com.example.receipttracker.domain.model.Currencies
+import com.example.receipttracker.domain.repository.ExchangeRateRepository
 import com.example.receipttracker.domain.repository.ExpenseRepository
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.TimeUnit
 
 /**
  * One place that decides which implementations the app runs with.
  *
  * This is a stand-in for a real dependency injection container, which arrives with Hilt later.
- * The ViewModels only ever see [ExpenseRepository], so swapping the storage behind it touches
- * this file and nothing else - which is exactly what moving to Room just did.
+ * The ViewModels only ever see the repository interfaces, so swapping what is behind them touches
+ * this file and nothing else.
  *
- * The repository can only be asked for with a Context, and the database is opened on first use.
- * There is no separate "initialise first" step, so there is no order in which callers can get
- * it wrong.
+ * Everything is created on first use from a Context. There is no separate "initialise first"
+ * step, so there is no order in which callers can get it wrong.
  */
 object ServiceLocator {
 
     @Volatile
+    private var database: AppDatabase? = null
+
+    @Volatile
     private var expenseRepository: ExpenseRepository? = null
+
+    @Volatile
+    private var exchangeRateRepository: ExchangeRateRepository? = null
+
+    /** Shared by every API: one connection pool and one set of timeouts for the whole app. */
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            // Short enough that a dead connection fails fast and the app falls back to its cache.
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Ignores fields we don't read, so the API adding one does not break the app. */
+    internal val json = Json { ignoreUnknownKeys = true }
 
     fun expenseRepository(context: Context): ExpenseRepository =
         expenseRepository ?: synchronized(this) {
-            // Checked again inside the lock: two screens asking at once must not open two databases.
-            expenseRepository ?: RoomExpenseRepository(AppDatabase.build(context).expenseDao())
+            expenseRepository ?: RoomExpenseRepository(database(context).expenseDao())
                 .also { expenseRepository = it }
         }
+
+    fun exchangeRateRepository(context: Context): ExchangeRateRepository =
+        exchangeRateRepository ?: synchronized(this) {
+            exchangeRateRepository ?: DefaultExchangeRateRepository(
+                api = retrofit(FrankfurterApi.BASE_URL).create(FrankfurterApi::class.java),
+                dao = database(context).exchangeRateDao(),
+                base = Currencies.HOME,
+            ).also { exchangeRateRepository = it }
+        }
+
+    // Checked again inside the lock: two screens asking at once must not open two databases.
+    private fun database(context: Context): AppDatabase =
+        database ?: synchronized(this) {
+            database ?: AppDatabase.build(context).also { database = it }
+        }
+
+    private fun retrofit(baseUrl: String): Retrofit = Retrofit.Builder()
+        .baseUrl(baseUrl)
+        .client(httpClient)
+        .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+        .build()
 }
