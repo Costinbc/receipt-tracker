@@ -1,11 +1,15 @@
 package com.example.receipttracker.data.repository
 
+import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.PreferencesSerializer
 import com.example.receipttracker.domain.model.BudgetLevel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -20,8 +24,18 @@ class DataStoreBudgetRepositoryTest {
     val folder = TemporaryFolder()
 
     private val scope = TestScope(UnconfinedTestDispatcher())
+    /*
+     * Okio storage, not the File one: on the JVM the Android build of DataStore saves with
+     * File.renameTo, which fails on Windows when the file already exists. The bytes written are
+     * the same, PreferencesSerializer does the encoding in both.
+     */
     private val repository = DataStoreBudgetRepository(
-        PreferenceDataStoreFactory.create(scope = scope.backgroundScope) { folder.newFile("settings.preferences_pb") }
+        PreferenceDataStoreFactory.create(
+            storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) {
+                folder.root.toOkioPath() / "settings.preferences_pb"
+            },
+            scope = scope.backgroundScope,
+        )
     )
     private val march = YearMonth.of(2026, 3)
 
