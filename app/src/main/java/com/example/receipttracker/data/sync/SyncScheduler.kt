@@ -55,8 +55,9 @@ class SyncScheduler(
             workManager.enqueueUniquePeriodicWork(
                 SYNC_PERIODIC,
                 ExistingPeriodicWorkPolicy.KEEP,
-                // 15 minutes is the shortest period Android allows; it brings in other phones' changes.
-                PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(online).build(),
+                // Only brings in other phones' changes: this phone's saves already sync right away.
+                // Hourly instead of the 15-minute minimum, to spare the battery and radio.
+                PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS).setConstraints(online).build(),
             )
         }
         workManager.enqueueUniquePeriodicWork(
