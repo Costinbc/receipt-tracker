@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,22 +73,96 @@ class ExpenseDaoTest {
     }
 
     @Test
-    fun update_replacesTheStoredRow() = runTest {
+    fun editLocally_keepsTheSyncIdentityAndMarksTheRowPending() = runTest {
         val id = dao.insert(entity(merchant = "Typo"))
+        val original = requireNotNull(dao.getById(id))
+        dao.markSynced(original.remoteId, original.localRevision)
 
-        dao.update(entity(merchant = "Kaufland").copy(id = id))
+        dao.editLocally(entity(merchant = "Kaufland").copy(id = id))
 
-        assertEquals("Kaufland", dao.observeById(id).first()?.merchant)
+        val edited = requireNotNull(dao.getById(id))
+        assertEquals("Kaufland", edited.merchant)
+        assertEquals(original.remoteId, edited.remoteId)
+        assertEquals(listOf(edited), dao.pendingSync())
     }
 
     @Test
-    fun deleteById_removesTheRow() = runTest {
+    fun markDeleted_hidesTheRowButKeepsItForSync() = runTest {
         val id = dao.insert(entity())
 
-        dao.deleteById(id)
+        dao.markDeleted(id)
 
         assertNull(dao.observeById(id).first())
         assertEquals(emptyList<ExpenseEntity>(), dao.observeAll().first())
+        assertTrue(dao.pendingSync().single().deleted)
+    }
+
+    @Test
+    fun markSynced_leavesTheRowPendingWhenItWasEditedDuringTheUpload() = runTest {
+        val id = dao.insert(entity(merchant = "Lidl"))
+        val sent = requireNotNull(dao.getById(id)) // the worker reads revision 1 and starts uploading
+
+        dao.editLocally(entity(merchant = "Lidl Militari").copy(id = id)) // user edits: revision 2
+        dao.markSynced(sent.remoteId, sent.localRevision) // the upload of revision 1 finishes
+
+        assertEquals("Lidl Militari", dao.pendingSync().single().merchant)
+    }
+
+    @Test
+    fun applyRemote_insertsNewRowsAsAlreadySynced() = runTest {
+        dao.applyRemote(entity(merchant = "From the tablet"))
+
+        assertEquals("From the tablet", dao.observeAll().first().single().merchant)
+        assertTrue(dao.pendingSync().isEmpty())
+    }
+
+    @Test
+    fun applyRemote_doesNotOverwriteLocalChangesThatAreNotUploadedYet() = runTest {
+        val id = dao.insert(entity(merchant = "Local edit"))
+        val local = requireNotNull(dao.getById(id))
+
+        dao.applyRemote(entity(merchant = "Older server copy").copy(remoteId = local.remoteId))
+
+        assertEquals("Local edit", dao.getById(id)?.merchant)
+    }
+
+    @Test
+    fun applyRemote_updatesASyncedRowAndAppliesRemoteDeletes() = runTest {
+        val id = dao.insert(entity(merchant = "Lidl"))
+        val local = requireNotNull(dao.getById(id))
+        dao.markSynced(local.remoteId, local.localRevision)
+
+        dao.applyRemote(local.copy(id = 0, merchant = "Lidl (fixed on the tablet)"))
+        assertEquals("Lidl (fixed on the tablet)", dao.observeById(id).first()?.merchant)
+
+        dao.applyRemote(local.copy(id = 0, deleted = true))
+        assertNull(dao.observeById(id).first())
+        assertTrue(dao.pendingSync().isEmpty())
+    }
+
+    @Test
+    fun applyRemote_keepsThePhotoTakenOnThisPhone() = runTest {
+        val id = dao.insert(entity().copy(receiptPhoto = "receipts/lidl.jpg"))
+        val local = requireNotNull(dao.getById(id))
+        dao.markSynced(local.remoteId, local.localRevision)
+
+        dao.applyRemote(local.copy(id = 0, merchant = "Lidl Romania", receiptPhoto = null))
+
+        assertEquals("receipts/lidl.jpg", dao.getById(id)?.receiptPhoto)
+    }
+
+    @Test
+    fun purgeSyncedDeletes_removesOnlyTombstonesTheServerHas() = runTest {
+        val sent = dao.insert(entity(merchant = "Sent"))
+        val notSent = dao.insert(entity(merchant = "NotSent"))
+        dao.markDeleted(sent)
+        dao.markDeleted(notSent)
+        dao.getById(sent)!!.let { dao.markSynced(it.remoteId, it.localRevision) }
+
+        dao.purgeSyncedDeletes()
+
+        assertNull(dao.getById(sent))
+        assertEquals("NotSent", dao.getById(notSent)?.merchant)
     }
 
     private fun entity(

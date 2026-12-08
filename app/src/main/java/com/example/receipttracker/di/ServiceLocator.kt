@@ -1,14 +1,23 @@
 package com.example.receipttracker.di
 
 import android.content.Context
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.work.WorkManager
 import com.example.receipttracker.BuildConfig
+import com.example.receipttracker.budget.AndroidBudgetNotifier
+import com.example.receipttracker.budget.BudgetAlertChecker
 import com.example.receipttracker.data.local.AppDatabase
 import com.example.receipttracker.data.remote.expenses.SupabaseAuthInterceptor
 import com.example.receipttracker.data.remote.expenses.SupabaseExpenseApi
 import com.example.receipttracker.data.remote.rates.FrankfurterApi
+import com.example.receipttracker.data.repository.DataStoreBudgetRepository
 import com.example.receipttracker.data.repository.DefaultExchangeRateRepository
 import com.example.receipttracker.data.repository.RoomExpenseRepository
+import com.example.receipttracker.data.sync.DataStoreSyncCursorStore
+import com.example.receipttracker.data.sync.ExpenseSyncer
+import com.example.receipttracker.data.sync.SyncScheduler
 import com.example.receipttracker.domain.model.Currencies
+import com.example.receipttracker.domain.repository.BudgetRepository
 import com.example.receipttracker.domain.repository.ExchangeRateRepository
 import com.example.receipttracker.domain.repository.ExpenseRepository
 import kotlinx.serialization.json.Json
@@ -17,6 +26,9 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
+
+/** One file for small settings (sync cursor, budget). DataStore requires a single instance per file. */
+private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
 /**
  * One place that decides which implementations the app runs with.
@@ -53,8 +65,16 @@ object ServiceLocator {
 
     fun expenseRepository(context: Context): ExpenseRepository =
         expenseRepository ?: synchronized(this) {
-            expenseRepository ?: RoomExpenseRepository(database(context).expenseDao())
-                .also { expenseRepository = it }
+            expenseRepository ?: RoomExpenseRepository(
+                dao = database(context).expenseDao(),
+                // The application context: this lambda lives as long as the app, an Activity must not.
+                onLocalChange = {
+                    syncScheduler(context.applicationContext).run {
+                        requestSync()
+                        requestBudgetCheck()
+                    }
+                },
+            ).also { expenseRepository = it }
         }
 
     fun exchangeRateRepository(context: Context): ExchangeRateRepository =
@@ -79,6 +99,29 @@ object ServiceLocator {
             .build()
         retrofit(url.trimEnd('/') + "/", client).create(SupabaseExpenseApi::class.java)
     }
+
+    /** Null when Supabase is not configured, in which case the app is simply local-only. */
+    fun expenseSyncer(context: Context): ExpenseSyncer? {
+        val api = supabaseExpenseApi ?: return null
+        return ExpenseSyncer(
+            dao = database(context).expenseDao(),
+            api = api,
+            cursor = DataStoreSyncCursorStore(context.applicationContext.settingsDataStore),
+        )
+    }
+
+    fun budgetRepository(context: Context): BudgetRepository =
+        DataStoreBudgetRepository(context.applicationContext.settingsDataStore)
+
+    fun budgetAlertChecker(context: Context): BudgetAlertChecker = BudgetAlertChecker(
+        expenses = expenseRepository(context),
+        rates = exchangeRateRepository(context),
+        budget = budgetRepository(context),
+        notifier = AndroidBudgetNotifier(context.applicationContext),
+    )
+
+    fun syncScheduler(context: Context): SyncScheduler =
+        SyncScheduler(WorkManager.getInstance(context.applicationContext), syncEnabled = supabaseExpenseApi != null)
 
     // Checked again inside the lock: two screens asking at once must not open two databases.
     private fun database(context: Context): AppDatabase =

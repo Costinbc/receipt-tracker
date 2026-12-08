@@ -16,7 +16,11 @@ import kotlinx.coroutines.flow.map
  * calls and Flow queries on its own executor, so wrapping them would only add a thread hop and
  * suggest the threading is ours to get wrong.
  */
-class RoomExpenseRepository(private val dao: ExpenseDao) : ExpenseRepository {
+class RoomExpenseRepository(
+    private val dao: ExpenseDao,
+    // Called after every write, so the change is uploaded as soon as there is a network.
+    private val onLocalChange: () -> Unit = {},
+) : ExpenseRepository {
 
     override fun observeExpenses(): Flow<List<Expense>> =
         dao.observeAll().map { rows -> rows.map { it.toDomain() } }
@@ -24,9 +28,16 @@ class RoomExpenseRepository(private val dao: ExpenseDao) : ExpenseRepository {
     override fun observeExpense(id: Long): Flow<Expense?> =
         dao.observeById(id).map { it?.toDomain() }
 
-    override suspend fun add(expense: Expense): Long = dao.insert(expense.toEntity())
+    override suspend fun add(expense: Expense): Long = dao.insert(expense.toEntity()).also { onLocalChange() }
 
-    override suspend fun update(expense: Expense) = dao.update(expense.toEntity())
+    override suspend fun update(expense: Expense) {
+        dao.editLocally(expense.toEntity())
+        onLocalChange()
+    }
 
-    override suspend fun delete(id: Long) = dao.deleteById(id)
+    // A tombstone rather than a DELETE, so the sync worker can tell the server.
+    override suspend fun delete(id: Long) {
+        dao.markDeleted(id)
+        onLocalChange()
+    }
 }
