@@ -2,6 +2,8 @@ package com.example.receipttracker.data.local
 
 import androidx.room.TypeConverter
 import com.example.receipttracker.domain.model.Category
+import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
 
 class Converters {
@@ -23,4 +25,17 @@ class Converters {
     @TypeConverter
     fun toCategory(name: String): Category =
         Category.entries.firstOrNull { it.name == name } ?: Category.OTHER
+
+    /** Plain string, so 0.18691 is stored as 0.18691 and not as the nearest double. */
+    @TypeConverter
+    fun fromDecimal(value: BigDecimal): String = value.toPlainString()
+
+    @TypeConverter
+    fun toDecimal(value: String): BigDecimal = BigDecimal(value)
+
+    @TypeConverter
+    fun fromInstant(instant: Instant): Long = instant.toEpochMilli()
+
+    @TypeConverter
+    fun toInstant(epochMilli: Long): Instant = Instant.ofEpochMilli(epochMilli)
 }

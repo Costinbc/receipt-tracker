@@ -58,6 +58,7 @@ class AddExpenseViewModelTest {
         first.onMerchantChange("Kaufland")
         first.onTotalChange("42.50")
         first.onCategoryChange(Category.GROCERIES)
+        first.onCurrencyChange("EUR")
 
         // Rotating the phone throws the ViewModel away but hands the same state back.
         val recreated = viewModel(handle = handle)
@@ -67,6 +68,22 @@ class AddExpenseViewModelTest {
         assertEquals("Kaufland", state.merchant)
         assertEquals("42.50", state.total)
         assertEquals(Category.GROCERIES, state.category)
+        assertEquals("EUR", state.currency)
+    }
+
+    @Test
+    fun `saves in the home currency unless another one is picked`() = runTest(mainDispatcherRule.dispatcher) {
+        val repository = FakeExpenseRepository()
+        val viewModel = viewModel(repository)
+        backgroundScope.launchCollecting(viewModel)
+        assertEquals("RON", viewModel.uiState.value.currency)
+
+        viewModel.onMerchantChange("Café de Flore")
+        viewModel.onTotalChange("9,80")
+        viewModel.onCurrencyChange("EUR")
+        viewModel.save()
+
+        assertEquals("EUR", repository.current.single().currency)
     }
 
     @Test

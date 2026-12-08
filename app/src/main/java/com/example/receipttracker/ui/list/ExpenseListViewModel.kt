@@ -7,9 +7,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.receipttracker.di.ServiceLocator
+import com.example.receipttracker.domain.model.Currencies
 import com.example.receipttracker.domain.model.Expense
+import com.example.receipttracker.domain.model.ExchangeRates
 import com.example.receipttracker.domain.model.ExpenseSummaries
 import com.example.receipttracker.domain.model.ExpenseSummary
+import com.example.receipttracker.domain.model.MoneyTotal
+import com.example.receipttracker.domain.repository.ExchangeRateRepository
 import com.example.receipttracker.domain.repository.ExpenseRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -17,9 +21,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 
 /**
@@ -29,7 +38,20 @@ import java.time.YearMonth
 data class ExpenseListUiState(
     val expenses: List<Expense> = emptyList(),
     val summary: ExpenseSummary? = null,
+    val conversion: Conversion = Conversion.NotNeeded,
 )
+
+/** Whether the month card can add a single home-currency total under the per-currency ones. */
+sealed interface Conversion {
+    /** Everything this month is already in the home currency. */
+    data object NotNeeded : Conversion
+
+    /** Foreign amounts, but no usable rates cached yet (never been online, or a currency is missing). */
+    data object Unavailable : Conversion
+
+    /** The month in the home currency, and the day the rates behind it were published. */
+    data class Available(val total: MoneyTotal, val ratesDate: LocalDate) : Conversion
+}
 
 /**
  * The monthly summary is computed here rather than in the composable.
@@ -43,8 +65,13 @@ data class ExpenseListUiState(
  */
 class ExpenseListViewModel(
     repository: ExpenseRepository,
+    private val exchangeRates: ExchangeRateRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
+
+    init {
+        viewModelScope.launch { refreshRatesIfStale() }
+    }
 
     /**
      * Re-reads the clock every minute rather than sleeping until the 1st. A coroutine delay counts
@@ -61,10 +88,12 @@ class ExpenseListViewModel(
     }.distinctUntilChanged()
 
     val uiState: StateFlow<ExpenseListUiState> =
-        combine(repository.observeExpenses(), currentMonth) { expenses, month ->
+        combine(repository.observeExpenses(), currentMonth, exchangeRates.observeRates()) { expenses, month, rates ->
+            val summary = ExpenseSummaries.forMonth(expenses, month)
             ExpenseListUiState(
                 expenses = expenses,
-                summary = ExpenseSummaries.forMonth(expenses, month),
+                summary = summary,
+                conversion = conversionOf(summary, rates),
             )
         }
         .stateIn(
@@ -74,12 +103,36 @@ class ExpenseListViewModel(
             initialValue = ExpenseListUiState(),
         )
 
+    /**
+     * Best effort, and only when the cache is old: the bank publishes once per working day, so
+     * downloading on every screen open would spend radio time and data for the same numbers. A
+     * failure is ignored on purpose - the screen keeps using the cache and says how old it is.
+     */
+    private suspend fun refreshRatesIfStale() {
+        val cached = exchangeRates.observeRates().first()
+        if (cached == null || Duration.between(cached.fetchedAt, Instant.now(clock)) > RATES_MAX_AGE) {
+            exchangeRates.refresh()
+        }
+    }
+
+    private fun conversionOf(summary: ExpenseSummary, rates: ExchangeRates?): Conversion {
+        if (summary.totals.all { it.currency == Currencies.HOME }) return Conversion.NotNeeded
+        val total = rates?.sumInBase(summary.totals) ?: return Conversion.Unavailable
+        return Conversion.Available(total, rates.date)
+    }
+
     companion object {
         const val MONTH_CHECK_INTERVAL_MS = 60_000L
 
+        val RATES_MAX_AGE: Duration = Duration.ofHours(12)
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                ExpenseListViewModel(ServiceLocator.expenseRepository(checkNotNull(this[APPLICATION_KEY])))
+                val context = checkNotNull(this[APPLICATION_KEY])
+                ExpenseListViewModel(
+                    ServiceLocator.expenseRepository(context),
+                    ServiceLocator.exchangeRateRepository(context),
+                )
             }
         }
     }

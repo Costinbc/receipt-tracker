@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.receipttracker.domain.model.Category
+import com.example.receipttracker.domain.model.Currencies
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 
 @Composable
@@ -48,6 +49,7 @@ fun AddExpenseRoute(
         onMerchantChange = viewModel::onMerchantChange,
         onTotalChange = viewModel::onTotalChange,
         onCategoryChange = viewModel::onCategoryChange,
+        onCurrencyChange = viewModel::onCurrencyChange,
         onNoteChange = viewModel::onNoteChange,
         onSave = viewModel::save,
         onBack = onBack,
@@ -61,6 +63,7 @@ fun AddExpenseScreen(
     onMerchantChange: (String) -> Unit,
     onTotalChange: (String) -> Unit,
     onCategoryChange: (Category) -> Unit,
+    onCurrencyChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onSave: () -> Unit,
     onBack: () -> Unit,
@@ -91,11 +94,22 @@ fun AddExpenseScreen(
             OutlinedTextField(
                 value = uiState.total,
                 onValueChange = onTotalChange,
-                label = { Text("Total (${AddExpenseViewModel.DEFAULT_CURRENCY})") },
+                label = { Text("Total (${uiState.currency})") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            Text("Currency", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Currencies.SUPPORTED.forEach { option ->
+                    FilterChip(
+                        selected = option == uiState.currency,
+                        onClick = { onCurrencyChange(option) },
+                        label = { Text(option) },
+                    )
+                }
+            }
 
             Text("Category", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,6 +149,7 @@ private fun AddExpensePreview() {
             onMerchantChange = {},
             onTotalChange = {},
             onCategoryChange = {},
+            onCurrencyChange = {},
             onNoteChange = {},
             onSave = {},
             onBack = {},
