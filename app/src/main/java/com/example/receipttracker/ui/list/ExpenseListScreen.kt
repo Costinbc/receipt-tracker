@@ -24,11 +24,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.receipttracker.data.SeedExpenses
+import com.example.receipttracker.data.SampleExpenses
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.ExpenseSummaries
 import com.example.receipttracker.domain.model.ExpenseSummary
@@ -72,12 +73,37 @@ fun ExpenseListScreen(
                 .padding(innerPadding),
             contentPadding = PaddingValues(bottom = 88.dp),
         ) {
-            uiState.summary?.let { item { MonthSummary(it) } }
-            items(uiState.expenses, key = { it.id }) { expense ->
-                ExpenseRow(expense, onClick = { onExpenseClick(expense.id) })
-                HorizontalDivider()
+            // summary == null means the first read has not arrived yet, so we show neither the
+            // summary nor the empty state - otherwise an install with data flashes "No expenses".
+            if (uiState.summary != null && uiState.expenses.isEmpty()) {
+                item { EmptyState() }
+            } else {
+                uiState.summary?.let { item { MonthSummary(it) } }
+                items(uiState.expenses, key = { it.id }) { expense ->
+                    ExpenseRow(expense, onClick = { onExpenseClick(expense.id) })
+                    HorizontalDivider()
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun EmptyState() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 64.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("No expenses yet", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Add your first one and it stays on this phone, with or without a connection.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 
@@ -130,13 +156,28 @@ private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
 @Preview(showBackground = true)
 @Composable
 private fun ExpenseListPreview() {
-    val expenses = SeedExpenses.all()
+    val expenses = SampleExpenses.all()
     ReceiptTrackerTheme {
         ExpenseListScreen(
             uiState = ExpenseListUiState(
                 expenses = expenses,
                 // One total per currency: converting needs rates we may not have offline.
                 summary = ExpenseSummaries.forMonth(expenses, YearMonth.now()),
+            ),
+            onExpenseClick = {},
+            onAddClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Empty")
+@Composable
+private fun ExpenseListEmptyPreview() {
+    ReceiptTrackerTheme {
+        ExpenseListScreen(
+            uiState = ExpenseListUiState(
+                expenses = emptyList(),
+                summary = ExpenseSummaries.forMonth(emptyList(), YearMonth.now()),
             ),
             onExpenseClick = {},
             onAddClick = {},

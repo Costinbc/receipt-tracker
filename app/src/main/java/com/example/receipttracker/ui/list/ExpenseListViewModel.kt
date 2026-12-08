@@ -2,6 +2,7 @@ package com.example.receipttracker.ui.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -77,7 +78,9 @@ class ExpenseListViewModel(
         const val MONTH_CHECK_INTERVAL_MS = 60_000L
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { ExpenseListViewModel(ServiceLocator.expenseRepository) }
+            initializer {
+                ExpenseListViewModel(ServiceLocator.expenseRepository(checkNotNull(this[APPLICATION_KEY])))
+            }
         }
     }
 }

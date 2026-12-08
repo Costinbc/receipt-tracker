@@ -2,6 +2,7 @@ package com.example.receipttracker.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -41,7 +42,12 @@ class ExpenseDetailViewModel(
 
     companion object {
         fun factory(expenseId: Long): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ExpenseDetailViewModel(ServiceLocator.expenseRepository, expenseId) }
+            initializer {
+                ExpenseDetailViewModel(
+                    ServiceLocator.expenseRepository(checkNotNull(this[APPLICATION_KEY])),
+                    expenseId,
+                )
+            }
         }
     }
 }
