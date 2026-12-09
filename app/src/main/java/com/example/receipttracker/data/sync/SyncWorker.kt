@@ -1,6 +1,7 @@
 package com.example.receipttracker.data.sync
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.receipttracker.di.ServiceLocator
@@ -25,11 +26,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // The worker's only output is success/retry/failure, so without this a rejected request
+            // (a 401 from missing table privileges, say) fails with no trace of why.
+            val body = (e as? HttpException)?.response()?.errorBody()?.string()
+            Log.w(TAG, "Sync failed (attempt ${runAttemptCount + 1}): ${body ?: e}", e)
             resultFor(e)
         }
     }
 
     companion object {
+        private const val TAG = "SyncWorker"
+
         /**
          * Retry what time can fix (no network, server down, rate limited) with WorkManager's
          * backoff. A 4xx means the request itself is wrong, and sending it again will not help.

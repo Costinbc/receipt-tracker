@@ -33,6 +33,12 @@ create trigger expenses_touch_updated_at
     before insert or update on public.expenses
     for each row execute function public.touch_updated_at();
 
+-- Table privileges for the role the app's key maps to. RLS policies only filter rows; a role also
+-- needs the plain privilege on the table, and new Supabase projects do not grant it to anon
+-- automatically. Without this every request fails with 401 "permission denied for table expenses".
+-- No DELETE: deletes are tombstone updates.
+grant select, insert, update on public.expenses to anon;
+
 -- Without RLS the anon key that ships in the APK could do anything to the table.
 alter table public.expenses enable row level security;
 
