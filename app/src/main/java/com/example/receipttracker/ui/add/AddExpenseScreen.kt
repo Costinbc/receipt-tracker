@@ -36,7 +36,9 @@ import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 fun AddExpenseRoute(
     onSaved: () -> Unit,
     onBack: () -> Unit,
-    viewModel: AddExpenseViewModel = viewModel(factory = AddExpenseViewModel.Factory),
+    // Null adds a new expense; an id opens the same form on that expense.
+    editingId: Long? = null,
+    viewModel: AddExpenseViewModel = viewModel(factory = AddExpenseViewModel.factory(editingId)),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -71,7 +73,7 @@ fun AddExpenseScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Add expense") },
+                title = { Text(if (uiState.isEditing) "Edit expense" else "Add expense") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Cancel") } },
             )
         },

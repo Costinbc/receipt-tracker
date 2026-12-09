@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.example.receipttracker.MainDispatcherRule
 import com.example.receipttracker.data.repository.FakeExpenseRepository
 import com.example.receipttracker.domain.model.Category
+import com.example.receipttracker.domain.model.Expense
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -135,6 +136,79 @@ class AddExpenseViewModelTest {
         viewModel.save()
 
         assertTrue(repository.current.isEmpty())
+    }
+}
+
+class EditExpenseViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val stored = Expense(
+        id = 1,
+        merchant = "Lidl",
+        totalMinor = 18_745,
+        currency = "EUR",
+        date = LocalDate.of(2026, 2, 3),
+        category = Category.GROCERIES,
+        note = "weekly shop",
+    )
+
+    @Test
+    fun `opens with the stored expense in the form`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = AddExpenseViewModel(FakeExpenseRepository(listOf(stored)), SavedStateHandle(), editingId = 1)
+        backgroundScope.launchCollecting(viewModel)
+
+        val state = viewModel.uiState.value
+        assertTrue(state.isEditing)
+        assertFalse(state.isLoading)
+        assertEquals("Lidl", state.merchant)
+        assertEquals("187.45", state.total)
+        assertEquals("EUR", state.currency)
+        assertEquals(Category.GROCERIES, state.category)
+        assertEquals("weekly shop", state.note)
+    }
+
+    @Test
+    fun `saving updates the same expense and keeps its date`() = runTest(mainDispatcherRule.dispatcher) {
+        val repository = FakeExpenseRepository(listOf(stored))
+        val viewModel = AddExpenseViewModel(repository, SavedStateHandle(), editingId = 1)
+        backgroundScope.launchCollecting(viewModel)
+
+        viewModel.onMerchantChange("Lidl Obor")
+        viewModel.onNoteChange("")
+        viewModel.save()
+
+        val saved = repository.current.single()
+        assertEquals(1L, saved.id)
+        assertEquals("Lidl Obor", saved.merchant)
+        assertEquals("", saved.note)
+        assertEquals(18_745L, saved.totalMinor)
+        assertEquals(LocalDate.of(2026, 2, 3), saved.date)
+    }
+
+    @Test
+    fun `a half-done edit survives process death instead of reloading the stored values`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeExpenseRepository(listOf(stored))
+            val handle = SavedStateHandle()
+            val first = AddExpenseViewModel(repository, handle, editingId = 1)
+            backgroundScope.launchCollecting(first)
+            first.onMerchantChange("Lidl Militari")
+
+            // The system kills the process; the saved state comes back, the ViewModel is new.
+            val recreated = AddExpenseViewModel(repository, handle, editingId = 1)
+            backgroundScope.launchCollecting(recreated)
+
+            assertEquals("Lidl Militari", recreated.uiState.value.merchant)
+        }
+
+    @Test
+    fun `an expense that no longer exists cannot be saved`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = AddExpenseViewModel(FakeExpenseRepository(), SavedStateHandle(), editingId = 42)
+        backgroundScope.launchCollecting(viewModel)
+
+        assertFalse(viewModel.uiState.value.canSave)
     }
 }
 
