@@ -1,10 +1,5 @@
 package com.example.receipttracker.ui.list
 
-import android.Manifest
-import android.content.Context
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,19 +27,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.receipttracker.data.SampleExpenses
@@ -78,32 +69,57 @@ fun ExpenseListRoute(
     viewModel: ExpenseListViewModel = viewModel(factory = ExpenseListViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var notificationsAllowed by remember { mutableStateOf(notificationsAllowed(context)) }
-    // Re-read on every return to the app: the user may have changed it in system settings.
-    LifecycleResumeEffect(Unit) {
-        notificationsAllowed = notificationsAllowed(context)
-        onPauseOrDispose {}
-    }
-    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notificationsAllowed = it
+    val notifications = rememberNotificationAccess()
+    // The explanation shown before the system dialog. Saved, so rotating does not lose it.
+    var explaining by rememberSaveable { mutableStateOf(false) }
+
+    if (explaining) {
+        AlertsRationaleDialog(
+            onAllow = {
+                explaining = false
+                notifications.ask()
+            },
+            onDismiss = { explaining = false },
+        )
     }
     ExpenseListScreen(
         uiState = uiState,
-        notificationsAllowed = notificationsAllowed,
+        notifications = notifications.access,
         onExpenseClick = onExpenseClick,
         onAddClick = onAddClick,
         onSetBudget = { limitMinor ->
             viewModel.setBudget(limitMinor)
-            // Asked here, when the user wants alerts, not at first launch with no context.
-            if (limitMinor != null && !notificationsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            // Asked when the user has just asked for alerts, not at first launch with no context.
+            // If it is blocked, the budget card offers the way to settings instead of jumping there.
+            if (limitMinor != null && notifications.access == NotificationAccess.CAN_ASK) explaining = true
+        },
+        onEnableAlerts = {
+            when (notifications.access) {
+                NotificationAccess.CAN_ASK -> explaining = true
+                NotificationAccess.BLOCKED -> notifications.openSettings()
+                NotificationAccess.ALLOWED -> Unit
             }
         },
     )
 }
 
-private fun notificationsAllowed(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
+/** Why the app wants to notify, in the user's terms, before Android asks the yes/no question. */
+@Composable
+private fun AlertsRationaleDialog(onAllow: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Get budget alerts?") },
+        text = {
+            Text(
+                "ReceiptTracker sends a notification when this month's spending reaches 80% of your " +
+                    "budget, and again if it goes over. Nothing else. Without it, the warnings only " +
+                    "show on this screen."
+            )
+        },
+        confirmButton = { TextButton(onClick = onAllow) { Text("Continue") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,8 +127,9 @@ fun ExpenseListScreen(
     uiState: ExpenseListUiState,
     onExpenseClick: (Long) -> Unit,
     onAddClick: () -> Unit,
-    notificationsAllowed: Boolean = true,
+    notifications: NotificationAccess = NotificationAccess.ALLOWED,
     onSetBudget: (Long?) -> Unit = {},
+    onEnableAlerts: () -> Unit = {},
 ) {
     var editingBudget by rememberSaveable { mutableStateOf(false) }
     if (editingBudget) {
@@ -145,7 +162,7 @@ fun ExpenseListScreen(
                 uiState.summary?.let {
                     item {
                         MonthSummary(it, uiState.conversion) {
-                            BudgetSection(uiState, notificationsAllowed, onEdit = { editingBudget = true })
+                            BudgetSection(uiState, notifications, onEdit = { editingBudget = true }, onEnableAlerts = onEnableAlerts)
                         }
                     }
                 }
@@ -211,7 +228,12 @@ private fun MonthSummary(summary: ExpenseSummary, conversion: Conversion, budget
 }
 
 @Composable
-private fun BudgetSection(uiState: ExpenseListUiState, notificationsAllowed: Boolean, onEdit: () -> Unit) {
+private fun BudgetSection(
+    uiState: ExpenseListUiState,
+    notifications: NotificationAccess,
+    onEdit: () -> Unit,
+    onEnableAlerts: () -> Unit,
+) {
     val limit = uiState.budgetLimit
     if (limit == null) {
         TextButton(onClick = onEdit, contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -244,12 +266,19 @@ private fun BudgetSection(uiState: ExpenseListUiState, notificationsAllowed: Boo
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        if (!notificationsAllowed) {
-            Text(
-                "Notifications are off, so budget warnings only show here",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+    }
+    // Outside the clickable column, so tapping the button does not also open the budget dialog.
+    if (notifications != NotificationAccess.ALLOWED) {
+        Text(
+            "Notifications are off, so budget warnings only show here",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        // The way back after "Not now" or a refusal: ask again while Android still allows it,
+        // otherwise send the user to the one place they can turn it on.
+        TextButton(onClick = onEnableAlerts, contentPadding = PaddingValues(0.dp)) {
+            Text(if (notifications == NotificationAccess.CAN_ASK) "Turn on alerts" else "Open settings")
         }
     }
 }
