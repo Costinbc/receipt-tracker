@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -18,7 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,23 +44,59 @@ private val dateFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")
 fun ExpenseDetailRoute(
     expenseId: Long,
     onBack: () -> Unit,
+    onEdit: () -> Unit,
     viewModel: ExpenseDetailViewModel =
         viewModel(factory = ExpenseDetailViewModel.factory(expenseId)),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ExpenseDetailScreen(uiState, onBack)
+
+    LaunchedEffect(viewModel) {
+        viewModel.deleted.collect { onBack() }
+    }
+
+    ExpenseDetailScreen(uiState, onBack, onEdit, onDelete = viewModel::delete)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpenseDetailScreen(uiState: ExpenseDetailUiState, onBack: () -> Unit) {
+fun ExpenseDetailScreen(
+    uiState: ExpenseDetailUiState,
+    onBack: () -> Unit,
+    onEdit: () -> Unit = {},
+    onDelete: () -> Unit = {},
+) {
     val expense = uiState.expense
+    // Saved, so a rotation while the question is open does not silently drop it.
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+
+    if (confirmingDelete && expense != null) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text("Delete this expense?") },
+            text = { Text("${expense.merchant}, ${expense.formattedTotal()}. It is also removed from your other devices.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingDelete = false
+                        onDelete()
+                    },
+                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } },
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(expense?.merchant ?: "Expense") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                actions = {
+                    if (expense != null) {
+                        TextButton(onClick = onEdit) { Text("Edit") }
+                        TextButton(onClick = { confirmingDelete = true }) { Text("Delete") }
+                    }
+                },
             )
         },
     ) { innerPadding ->

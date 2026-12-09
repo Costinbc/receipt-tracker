@@ -19,6 +19,9 @@ data class ExpenseDetailDestination(val id: Long)
 @Serializable
 object AddExpenseDestination
 
+@Serializable
+data class EditExpenseDestination(val id: Long)
+
 /**
  * Navigation decides which screen is shown and how to get back, nothing else. It carries no
  * expense data: each screen asks its own ViewModel, which reads the repository.
@@ -35,15 +38,26 @@ fun AppNavigation() {
             )
         }
         composable<ExpenseDetailDestination> { backStackEntry ->
+            val id = backStackEntry.toRoute<ExpenseDetailDestination>().id
             ExpenseDetailRoute(
-                expenseId = backStackEntry.toRoute<ExpenseDetailDestination>().id,
+                expenseId = id,
                 onBack = { navController.popBackStack() },
+                onEdit = { navController.navigate(EditExpenseDestination(id)) },
             )
         }
         composable<AddExpenseDestination> {
             AddExpenseRoute(
                 onSaved = { navController.popBackStack() },
                 onBack = { navController.popBackStack() },
+            )
+        }
+        // The add form again, opened on an existing expense. Saving returns to its detail screen,
+        // which observes the expense and so already shows the new values.
+        composable<EditExpenseDestination> { backStackEntry ->
+            AddExpenseRoute(
+                onSaved = { navController.popBackStack() },
+                onBack = { navController.popBackStack() },
+                editingId = backStackEntry.toRoute<EditExpenseDestination>().id,
             )
         }
     }
