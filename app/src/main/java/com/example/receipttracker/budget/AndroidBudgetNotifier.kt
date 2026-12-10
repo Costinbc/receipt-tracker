@@ -29,14 +29,14 @@ class AndroidBudgetNotifier(private val context: Context) : BudgetNotifier {
         // Creating a channel that exists is a no-op, so there is no "first run" step to forget.
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-                .setName("Budget alerts")
-                .setDescription("When this month's spending nears or passes your budget")
+                .setName(context.getString(R.string.notification_channel_budget_name))
+                .setDescription(context.getString(R.string.notification_channel_budget_description))
                 .build()
         )
 
         val title = when (status.level) {
-            BudgetLevel.OVER -> "Monthly budget exceeded"
-            else -> "${(status.fraction * 100).roundToInt()}% of your monthly budget used"
+            BudgetLevel.OVER -> context.getString(R.string.notification_budget_exceeded)
+            else -> context.getString(R.string.notification_budget_used, (status.fraction * 100).roundToInt())
         }
         val openApp = PendingIntent.getActivity(
             context,
@@ -47,7 +47,7 @@ class AndroidBudgetNotifier(private val context: Context) : BudgetNotifier {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_budget)
             .setContentTitle(title)
-            .setContentText("${status.spent.formatted()} of ${status.limit.formatted()} this month")
+            .setContentText(context.getString(R.string.notification_budget_text, status.spent.formatted(), status.limit.formatted()))
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .build()

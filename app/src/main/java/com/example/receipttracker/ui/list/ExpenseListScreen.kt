@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -38,7 +39,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.receipttracker.data.SampleExpenses
+import com.example.receipttracker.R
 import com.example.receipttracker.domain.model.BudgetLevel
 import com.example.receipttracker.domain.model.BudgetStatus
 import com.example.receipttracker.domain.model.Currencies
@@ -48,6 +49,10 @@ import com.example.receipttracker.domain.model.ExpenseSummary
 import com.example.receipttracker.domain.model.MoneyTotal
 import com.example.receipttracker.domain.model.formattedTotal
 import com.example.receipttracker.domain.model.parseTotalMinor
+import com.example.receipttracker.ui.common.NotificationAccess
+import com.example.receipttracker.ui.common.label
+import com.example.receipttracker.ui.common.rememberNotificationAccess
+import com.example.receipttracker.ui.preview.SampleExpenses
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -109,16 +114,10 @@ fun ExpenseListRoute(
 private fun AlertsRationaleDialog(onAllow: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Get budget alerts?") },
-        text = {
-            Text(
-                "ReceiptTracker sends a notification when this month's spending reaches 80% of your " +
-                    "budget, and again if it goes over. Nothing else. Without it, the warnings only " +
-                    "show on this screen."
-            )
-        },
-        confirmButton = { TextButton(onClick = onAllow) { Text("Continue") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Not now") } },
+        title = { Text(stringResource(R.string.alerts_rationale_title)) },
+        text = { Text(stringResource(R.string.alerts_rationale_body)) },
+        confirmButton = { TextButton(onClick = onAllow) { Text(stringResource(R.string.alerts_rationale_continue)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.alerts_rationale_not_now)) } },
     )
 }
 
@@ -147,19 +146,19 @@ fun ExpenseListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Expenses") },
+                title = { Text(stringResource(R.string.list_title)) },
                 actions = {
                     // Local-only (no server configured): nothing to sync, so no button.
                     if (uiState.syncEnabled) {
                         TextButton(onClick = onSyncClick, enabled = !uiState.isSyncing) {
-                            Text(if (uiState.isSyncing) "Syncing…" else "Sync")
+                            Text(stringResource(if (uiState.isSyncing) R.string.list_syncing else R.string.list_sync))
                         }
                     }
                 },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onAddClick) { Text("+ Add expense") }
+            ExtendedFloatingActionButton(onClick = onAddClick) { Text(stringResource(R.string.list_add_expense)) }
         },
     ) { innerPadding ->
         LazyColumn(
@@ -201,9 +200,9 @@ private fun EmptyState() {
             .padding(horizontal = 32.dp, vertical = 64.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("No expenses yet", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.list_empty_title), style = MaterialTheme.typography.titleMedium)
         Text(
-            "Add your first one and it stays on this phone, with or without a connection.",
+            stringResource(R.string.list_empty_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -221,9 +220,9 @@ private fun MonthSummary(summary: ExpenseSummary, conversion: Conversion, budget
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text("Spent this month", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.summary_title), style = MaterialTheme.typography.labelLarge)
             if (summary.isEmpty) {
-                Text("Nothing yet", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.summary_nothing_yet), style = MaterialTheme.typography.headlineMedium)
             }
             summary.totals.forEach { total ->
                 Text(
@@ -235,9 +234,13 @@ private fun MonthSummary(summary: ExpenseSummary, conversion: Conversion, budget
             when (conversion) {
                 Conversion.NotNeeded -> Unit
                 // Says why instead of hiding it, so a missing total offline does not look like a bug.
-                Conversion.Unavailable -> ConversionNote("Connect once to see the total in ${Currencies.HOME}")
+                Conversion.Unavailable -> ConversionNote(stringResource(R.string.summary_connect_for_total, Currencies.HOME))
                 is Conversion.Available -> ConversionNote(
-                    "≈ ${conversion.total.formatted()} · rates from ${conversion.ratesDate.format(shortDateFormat)}",
+                    stringResource(
+                        R.string.summary_converted_total,
+                        conversion.total.formatted(),
+                        conversion.ratesDate.format(shortDateFormat),
+                    ),
                 )
             }
             budget()
@@ -255,7 +258,7 @@ private fun BudgetSection(
     val limit = uiState.budgetLimit
     if (limit == null) {
         TextButton(onClick = onEdit, contentPadding = PaddingValues(0.dp), modifier = Modifier.padding(top = 4.dp)) {
-            Text("Set a monthly budget")
+            Text(stringResource(R.string.budget_set))
         }
         return
     }
@@ -263,11 +266,11 @@ private fun BudgetSection(
         Modifier
             .fillMaxWidth()
             .padding(top = 12.dp)
-            .clickable(onClickLabel = "Change budget", onClick = onEdit),
+            .clickable(onClickLabel = stringResource(R.string.budget_change), onClick = onEdit),
     ) {
         val status = uiState.budgetStatus
         if (status == null) {
-            ConversionNote("Budget ${limit.formatted()} · connect once to compare")
+            ConversionNote(stringResource(R.string.budget_connect_to_compare, limit.formatted()))
         } else {
             val over = status.level == BudgetLevel.OVER
             val color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -277,7 +280,7 @@ private fun BudgetSection(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                "${(status.fraction * 100).roundToInt()}% of ${limit.formatted()} budget",
+                stringResource(R.string.budget_progress, (status.fraction * 100).roundToInt(), limit.formatted()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = if (status.level == BudgetLevel.UNDER) FontWeight.Normal else FontWeight.Bold,
@@ -288,7 +291,7 @@ private fun BudgetSection(
     // Outside the clickable column, so tapping the button does not also open the budget dialog.
     if (notifications != NotificationAccess.ALLOWED) {
         Text(
-            "Notifications are off, so budget warnings only show here",
+            stringResource(R.string.budget_notifications_off),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.padding(top = 4.dp),
@@ -296,7 +299,11 @@ private fun BudgetSection(
         // The way back after "Not now" or a refusal: ask again while Android still allows it,
         // otherwise send the user to the one place they can turn it on.
         TextButton(onClick = onEnableAlerts, contentPadding = PaddingValues(0.dp)) {
-            Text(if (notifications == NotificationAccess.CAN_ASK) "Turn on alerts" else "Open settings")
+            Text(
+                stringResource(
+                    if (notifications == NotificationAccess.CAN_ASK) R.string.budget_turn_on_alerts else R.string.budget_open_settings,
+                ),
+            )
         }
     }
 }
@@ -309,24 +316,24 @@ private fun BudgetDialog(current: MoneyTotal?, onSave: (Long?) -> Unit, onDismis
     val parsed = parseTotalMinor(text)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Monthly budget") },
+        title = { Text(stringResource(R.string.budget_dialog_title)) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                label = { Text("Amount in ${Currencies.HOME}") },
+                label = { Text(stringResource(R.string.budget_dialog_amount, Currencies.HOME)) },
                 singleLine = true,
                 isError = text.isNotBlank() && parsed == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(parsed) }, enabled = parsed != null) { Text("Save") }
+            TextButton(onClick = { onSave(parsed) }, enabled = parsed != null) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
             Row {
-                if (current != null) TextButton(onClick = { onSave(null) }) { Text("Remove") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (current != null) TextButton(onClick = { onSave(null) }) { Text(stringResource(R.string.budget_dialog_remove)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         },
     )
@@ -355,14 +362,14 @@ private fun ExpenseRow(expense: Expense, showPending: Boolean, onClick: () -> Un
         Column(Modifier.weight(1f)) {
             Text(expense.merchant, style = MaterialTheme.typography.titleMedium)
             Text(
-                "${expense.category.label} · ${expense.date.format(dateFormat)}",
+                stringResource(R.string.list_row_subtitle, expense.category.label(), expense.date.format(dateFormat)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             // Saved on the phone, so it is safe; this only says it has not reached the server yet.
             if (showPending) {
                 Text(
-                    "Not synced yet",
+                    stringResource(R.string.list_not_synced),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
                 )

@@ -1,4 +1,4 @@
-package com.example.receipttracker.ui.list
+package com.example.receipttracker.ui.common
 
 import android.Manifest
 import android.app.Activity

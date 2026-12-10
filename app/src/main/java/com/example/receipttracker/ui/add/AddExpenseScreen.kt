@@ -25,13 +25,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.receipttracker.R
 import com.example.receipttracker.domain.model.Category
 import com.example.receipttracker.domain.model.Currencies
+import com.example.receipttracker.ui.common.label
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 
 @Composable
@@ -50,7 +53,7 @@ fun AddExpenseRoute(
     }
     LaunchedEffect(viewModel) {
         viewModel.gone.collect {
-            Toast.makeText(context, "This expense was deleted, so it can't be edited", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.add_expense_gone, Toast.LENGTH_LONG).show()
             onBack()
         }
     }
@@ -82,8 +85,8 @@ fun AddExpenseScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (uiState.isEditing) "Edit expense" else "Add expense") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Cancel") } },
+                title = { Text(stringResource(if (uiState.isEditing) R.string.edit_title else R.string.add_title)) },
+                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.action_cancel)) } },
             )
         },
     ) { innerPadding ->
@@ -98,20 +101,20 @@ fun AddExpenseScreen(
             OutlinedTextField(
                 value = uiState.merchant,
                 onValueChange = onMerchantChange,
-                label = { Text("Merchant") },
+                label = { Text(stringResource(R.string.add_merchant)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = uiState.total,
                 onValueChange = onTotalChange,
-                label = { Text("Total (${uiState.currency})") },
+                label = { Text(stringResource(R.string.add_total, uiState.currency)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Text("Currency", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.add_currency), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Currencies.SUPPORTED.forEach { option ->
                     FilterChip(
@@ -122,13 +125,13 @@ fun AddExpenseScreen(
                 }
             }
 
-            Text("Category", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.add_category), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Category.entries.forEach { option ->
                     FilterChip(
                         selected = option == uiState.category,
                         onClick = { onCategoryChange(option) },
-                        label = { Text(option.label) },
+                        label = { Text(option.label()) },
                     )
                 }
             }
@@ -136,7 +139,7 @@ fun AddExpenseScreen(
             OutlinedTextField(
                 value = uiState.note,
                 onValueChange = onNoteChange,
-                label = { Text("Note (optional)") },
+                label = { Text(stringResource(R.string.add_note)) },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -144,7 +147,7 @@ fun AddExpenseScreen(
                 onClick = onSave,
                 enabled = uiState.canSave,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.action_save)) }
 
             // Later: "Scan receipt" opens the camera and fills these fields with OCR.
         }

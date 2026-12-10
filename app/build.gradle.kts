@@ -38,12 +38,18 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    lint {
+        warningsAsErrors = true
+        // "A newer version exists" changes with every upstream release, so it would fail CI on days
+        // nothing in this repo changed. Dependency bumps are done on purpose instead.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
     // The migration test opens the database at each exported schema version, so it needs them.
     sourceSets {

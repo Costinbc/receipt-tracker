@@ -27,12 +27,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.receipttracker.data.SampleExpenses
+import com.example.receipttracker.R
+import com.example.receipttracker.ui.common.label
+import com.example.receipttracker.ui.preview.SampleExpenses
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.formattedTotal
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
@@ -72,29 +75,29 @@ fun ExpenseDetailScreen(
     if (confirmingDelete && expense != null) {
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
-            title = { Text("Delete this expense?") },
-            text = { Text("${expense.merchant}, ${expense.formattedTotal()}. It is also removed from your other devices.") },
+            title = { Text(stringResource(R.string.detail_delete_title)) },
+            text = { Text(stringResource(R.string.detail_delete_body, expense.merchant, expense.formattedTotal())) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         confirmingDelete = false
                         onDelete()
                     },
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                ) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(expense?.merchant ?: "Expense") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                title = { Text(expense?.merchant ?: stringResource(R.string.detail_title_fallback)) },
+                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) } },
                 actions = {
                     if (expense != null && !uiState.isDeleting) {
-                        TextButton(onClick = onEdit) { Text("Edit") }
-                        TextButton(onClick = { confirmingDelete = true }) { Text("Delete") }
+                        TextButton(onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
+                        TextButton(onClick = { confirmingDelete = true }) { Text(stringResource(R.string.action_delete)) }
                     }
                 },
             )
@@ -108,7 +111,7 @@ fun ExpenseDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 // Nothing while loading, so we never flash "not found" at a row that exists.
-                if (!uiState.isLoading) Text("Expense not found")
+                if (!uiState.isLoading) Text(stringResource(R.string.detail_not_found))
             }
             return@Scaffold
         }
@@ -126,12 +129,12 @@ fun ExpenseDetailScreen(
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
             )
-            DetailField("Merchant", expense.merchant)
-            DetailField("Date", expense.date.format(dateFormat))
-            DetailField("Category", expense.category.label)
-            DetailField("Note", expense.note.ifBlank { "—" })
+            DetailField(stringResource(R.string.detail_merchant), expense.merchant)
+            DetailField(stringResource(R.string.detail_date), expense.date.format(dateFormat))
+            DetailField(stringResource(R.string.detail_category), expense.category.label())
+            DetailField(stringResource(R.string.detail_note), expense.note.ifBlank { "—" })
 
-            Text("Receipt", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.detail_receipt), style = MaterialTheme.typography.labelLarge)
             // Placeholder until we take photos (camera) and load them (Coil).
             Box(
                 modifier = Modifier
@@ -142,7 +145,7 @@ fun ExpenseDetailScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "No receipt photo yet",
+                    stringResource(R.string.detail_no_receipt),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

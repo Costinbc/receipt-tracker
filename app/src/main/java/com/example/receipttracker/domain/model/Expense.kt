@@ -3,13 +3,13 @@ package com.example.receipttracker.domain.model
 import java.time.LocalDate
 import java.util.Locale
 
-enum class Category(val label: String) {
-    FOOD("Food"),
-    GROCERIES("Groceries"),
-    TRANSPORT("Transport"),
-    SHOPPING("Shopping"),
-    BILLS("Bills"),
-    OTHER("Other"),
+enum class Category {
+    FOOD,
+    GROCERIES,
+    TRANSPORT,
+    SHOPPING,
+    BILLS,
+    OTHER,
 }
 
 data class Expense(
