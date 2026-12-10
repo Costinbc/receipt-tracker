@@ -48,6 +48,7 @@ fun ExpenseEntity.toDomain(): Expense = Expense(
     category = category,
     note = note,
     receiptPhoto = receiptPhoto,
+    pendingSync = hasUnsyncedChanges,
 )
 
 fun Expense.toEntity(): ExpenseEntity = ExpenseEntity(

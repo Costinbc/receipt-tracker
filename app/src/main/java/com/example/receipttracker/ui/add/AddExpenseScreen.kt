@@ -1,5 +1,6 @@
 package com.example.receipttracker.ui.add
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -36,12 +38,21 @@ import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 fun AddExpenseRoute(
     onSaved: () -> Unit,
     onBack: () -> Unit,
-    viewModel: AddExpenseViewModel = viewModel(factory = AddExpenseViewModel.Factory),
+    // Null adds a new expense; an id opens the same form on that expense.
+    editingId: Long? = null,
+    viewModel: AddExpenseViewModel = viewModel(factory = AddExpenseViewModel.factory(editingId)),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.saved.collect { onSaved() }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.gone.collect {
+            Toast.makeText(context, "This expense was deleted, so it can't be edited", Toast.LENGTH_LONG).show()
+            onBack()
+        }
     }
 
     AddExpenseScreen(
@@ -71,7 +82,7 @@ fun AddExpenseScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Add expense") },
+                title = { Text(if (uiState.isEditing) "Edit expense" else "Add expense") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Cancel") } },
             )
         },

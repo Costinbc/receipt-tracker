@@ -87,6 +87,7 @@ fun ExpenseListRoute(
         notifications = notifications.access,
         onExpenseClick = onExpenseClick,
         onAddClick = onAddClick,
+        onSyncClick = viewModel::syncNow,
         onSetBudget = { limitMinor ->
             viewModel.setBudget(limitMinor)
             // Asked when the user has just asked for alerts, not at first launch with no context.
@@ -130,6 +131,7 @@ fun ExpenseListScreen(
     notifications: NotificationAccess = NotificationAccess.ALLOWED,
     onSetBudget: (Long?) -> Unit = {},
     onEnableAlerts: () -> Unit = {},
+    onSyncClick: () -> Unit = {},
 ) {
     var editingBudget by rememberSaveable { mutableStateOf(false) }
     if (editingBudget) {
@@ -143,7 +145,19 @@ fun ExpenseListScreen(
         )
     }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Expenses") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Expenses") },
+                actions = {
+                    // Local-only (no server configured): nothing to sync, so no button.
+                    if (uiState.syncEnabled) {
+                        TextButton(onClick = onSyncClick, enabled = !uiState.isSyncing) {
+                            Text(if (uiState.isSyncing) "Syncing…" else "Sync")
+                        }
+                    }
+                },
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = onAddClick) { Text("+ Add expense") }
         },
@@ -167,7 +181,11 @@ fun ExpenseListScreen(
                     }
                 }
                 items(uiState.expenses, key = { it.id }) { expense ->
-                    ExpenseRow(expense, onClick = { onExpenseClick(expense.id) })
+                    ExpenseRow(
+                        expense,
+                        showPending = uiState.syncEnabled && expense.pendingSync,
+                        onClick = { onExpenseClick(expense.id) },
+                    )
                     HorizontalDivider()
                 }
             }
@@ -325,7 +343,7 @@ private fun ConversionNote(text: String) {
 }
 
 @Composable
-private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
+private fun ExpenseRow(expense: Expense, showPending: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -341,6 +359,14 @@ private fun ExpenseRow(expense: Expense, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Saved on the phone, so it is safe; this only says it has not reached the server yet.
+            if (showPending) {
+                Text(
+                    "Not synced yet",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
         }
         Text(expense.formattedTotal(), style = MaterialTheme.typography.titleMedium)
     }

@@ -35,14 +35,18 @@ Background sync waits for a network and may take a few seconds to start.
 1. **Upload:** add two expenses, one with a note and one without. Both rows appear in the table with
    the same `id` the phone made, and a server-set `updated_at`.
 2. **Offline:** turn on airplane mode and add an expense. It is saved and listed at once. Turn
-   airplane mode off: the row reaches the table without opening the app again.
+   airplane mode off: the row reaches the table without opening the app again. While offline the
+   row says "Not synced yet"; the mark goes away once it is uploaded.
 3. **Another phone:** insert a row in the Table Editor (any new UUID as `id`, `deleted` false). It
-   shows up in the app at the next sync: after the next save, or within the hourly sync.
+   shows up in the app at the next sync: tap **Sync**, or wait for the next save or the hourly sync.
 4. **Delete from another phone:** set `deleted` to true on that row. It disappears from the app at the
    next sync.
+5. **Edit and delete on the phone:** open an expense, tap **Edit**, change the merchant and save; then
+   delete another one. In the table the first row has the new merchant and the second has `deleted`
+   true (the row is kept, so other phones learn about the delete).
 
-The app has no edit or delete screen yet, so local edits, local deletes and conflicts are covered by
-the instrumented `ExpenseSyncerTest` against a fake server, not by this manual check.
+Conflicts (both phones changing the same expense) are covered by the instrumented `ExpenseSyncerTest`
+against a fake server, not by this manual check.
 
 Android Studio's **App Inspection → Background Task Inspector** shows the sync work, its network
 constraint and its retries.

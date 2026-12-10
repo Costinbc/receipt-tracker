@@ -17,10 +17,12 @@ import com.example.receipttracker.data.repository.RoomExpenseRepository
 import com.example.receipttracker.data.sync.DataStoreSyncCursorStore
 import com.example.receipttracker.data.sync.ExpenseSyncer
 import com.example.receipttracker.data.sync.SyncScheduler
+import com.example.receipttracker.data.sync.WorkManagerSyncController
 import com.example.receipttracker.domain.model.Currencies
 import com.example.receipttracker.domain.repository.BudgetRepository
 import com.example.receipttracker.domain.repository.ExchangeRateRepository
 import com.example.receipttracker.domain.repository.ExpenseRepository
+import com.example.receipttracker.domain.repository.SyncController
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -140,6 +142,12 @@ object ServiceLocator {
 
     fun syncScheduler(context: Context): SyncScheduler =
         SyncScheduler(WorkManager.getInstance(context.applicationContext), syncEnabled = supabaseExpenseApi != null)
+
+    fun syncController(context: Context): SyncController = WorkManagerSyncController(
+        workManager = WorkManager.getInstance(context.applicationContext),
+        scheduler = syncScheduler(context),
+        isEnabled = supabaseExpenseApi != null,
+    )
 
     // Checked again inside the lock: two screens asking at once must not open two databases.
     private fun database(context: Context): AppDatabase =

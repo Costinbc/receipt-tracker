@@ -20,9 +20,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
 
@@ -33,11 +35,15 @@ data class AddExpenseUiState(
     val currency: String = Currencies.HOME,
     val note: String = "",
     val isSaving: Boolean = false,
+    /** True when the form changes an existing expense instead of adding one. */
+    val isEditing: Boolean = false,
+    /** Editing only: the stored expense is not in the form yet. */
+    val isLoading: Boolean = false,
 ) {
     /** Null when the field is empty or not a positive amount. */
     val totalMinor: Long? get() = parseTotalMinor(total)
 
-    val canSave: Boolean get() = merchant.isNotBlank() && totalMinor != null && !isSaving
+    val canSave: Boolean get() = merchant.isNotBlank() && totalMinor != null && !isSaving && !isLoading
 }
 
 /**
@@ -46,16 +52,25 @@ data class AddExpenseUiState(
  * The prototype kept it in `remember`, so rotating the phone emptied a half-filled form. The
  * handle is written into the saved instance state, which survives both a rotation and the system
  * killing the process in the background, so the typing is still there when the user comes back.
+ *
+ * With an [editingId] the same form edits an existing expense. The stored values are copied into
+ * the handle once; after that the handle is the truth, so a rotation or process death in the
+ * middle of an edit brings back what the user typed, not the stored values again.
  */
 class AddExpenseViewModel(
     private val repository: ExpenseRepository,
     private val savedStateHandle: SavedStateHandle,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val editingId: Long? = null,
 ) : ViewModel() {
 
     // One-shot, so a rotation does not replay the "saved, go back" navigation.
     private val savedEvents = Channel<Unit>(Channel.BUFFERED)
     val saved: Flow<Unit> = savedEvents.receiveAsFlow()
+
+    // Editing only: the expense was deleted (here or on another phone) while the form was open.
+    private val goneEvents = Channel<Unit>(Channel.BUFFERED)
+    val gone: Flow<Unit> = goneEvents.receiveAsFlow()
 
     // Not in the SavedStateHandle: an insert that was in flight does not survive process death,
     // so restoring "saving" would leave the button disabled forever.
@@ -72,13 +87,38 @@ class AddExpenseViewModel(
         AddExpenseUiState(merchant, total, Category.valueOf(category), currency, note)
     }
 
-    val uiState: StateFlow<AddExpenseUiState> = combine(form, isSaving) { form, saving ->
-        form.copy(isSaving = saving)
+    val uiState: StateFlow<AddExpenseUiState> = combine(
+        form,
+        isSaving,
+        savedStateHandle.getStateFlow(KEY_LOADED, false),
+    ) { form, saving, loaded ->
+        form.copy(isSaving = saving, isEditing = editingId != null, isLoading = editingId != null && !loaded)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AddExpenseUiState(),
+        initialValue = AddExpenseUiState(isEditing = editingId != null, isLoading = editingId != null),
     )
+
+    init {
+        if (editingId != null && savedStateHandle.get<Boolean>(KEY_LOADED) != true) {
+            viewModelScope.launch { loadForEditing(editingId) }
+        }
+    }
+
+    private suspend fun loadForEditing(id: Long) {
+        val expense = repository.observeExpense(id).first()
+        if (expense == null) {
+            goneEvents.send(Unit)
+            return
+        }
+        savedStateHandle[KEY_MERCHANT] = expense.merchant
+        // The form's own format, so it parses back to exactly the stored amount.
+        savedStateHandle[KEY_TOTAL] = BigDecimal.valueOf(expense.totalMinor, 2).toPlainString()
+        savedStateHandle[KEY_CATEGORY] = expense.category.name
+        savedStateHandle[KEY_CURRENCY] = expense.currency
+        savedStateHandle[KEY_NOTE] = expense.note
+        savedStateHandle[KEY_LOADED] = true
+    }
 
     fun onMerchantChange(value: String) {
         savedStateHandle[KEY_MERCHANT] = value
@@ -112,17 +152,36 @@ class AddExpenseViewModel(
         isSaving.value = true
         viewModelScope.launch {
             try {
-                repository.add(
-                    Expense(
-                        id = 0, // the store assigns the real id
-                        merchant = state.merchant.trim(),
-                        totalMinor = totalMinor,
-                        currency = state.currency,
-                        date = LocalDate.now(clock),
-                        category = state.category,
-                        note = state.note.trim(),
+                if (editingId == null) {
+                    repository.add(
+                        Expense(
+                            id = 0, // the store assigns the real id
+                            merchant = state.merchant.trim(),
+                            totalMinor = totalMinor,
+                            currency = state.currency,
+                            date = LocalDate.now(clock),
+                            category = state.category,
+                            note = state.note.trim(),
+                        )
                     )
-                )
+                } else {
+                    // What the form does not show (the date, the receipt photo) is kept as stored.
+                    val stored = repository.observeExpense(editingId).first()
+                    if (stored == null) {
+                        // Saving would bring back a deleted expense, so tell the user and close.
+                        goneEvents.send(Unit)
+                        return@launch
+                    }
+                    repository.update(
+                        stored.copy(
+                            merchant = state.merchant.trim(),
+                            totalMinor = totalMinor,
+                            currency = state.currency,
+                            category = state.category,
+                            note = state.note.trim(),
+                        )
+                    )
+                }
                 savedEvents.send(Unit)
             } finally {
                 // Only matters if the insert failed: on success the screen is already closing.
@@ -137,12 +196,15 @@ class AddExpenseViewModel(
         private const val KEY_CATEGORY = "category"
         private const val KEY_CURRENCY = "currency"
         private const val KEY_NOTE = "note"
+        private const val KEY_LOADED = "loaded"
 
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
+        /** [editingId] null adds a new expense; an id edits that one. */
+        fun factory(editingId: Long? = null): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 AddExpenseViewModel(
                     ServiceLocator.expenseRepository(checkNotNull(this[APPLICATION_KEY])),
                     createSavedStateHandle(),
+                    editingId = editingId,
                 )
             }
         }

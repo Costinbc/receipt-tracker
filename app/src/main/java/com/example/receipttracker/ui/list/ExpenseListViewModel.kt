@@ -18,6 +18,7 @@ import com.example.receipttracker.domain.model.totalInHome
 import com.example.receipttracker.domain.repository.BudgetRepository
 import com.example.receipttracker.domain.repository.ExchangeRateRepository
 import com.example.receipttracker.domain.repository.ExpenseRepository
+import com.example.receipttracker.domain.repository.SyncController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +47,9 @@ data class ExpenseListUiState(
     val budgetLimit: MoneyTotal? = null,
     /** Null when there is no budget, or the month cannot be put in the home currency yet. */
     val budgetStatus: BudgetStatus? = null,
+    /** False when the app runs local-only; then there is no sync button and no "not synced" mark. */
+    val syncEnabled: Boolean = false,
+    val isSyncing: Boolean = false,
 )
 
 /** Whether the month card can add a single home-currency total under the per-currency ones. */
@@ -75,6 +79,7 @@ class ExpenseListViewModel(
     private val exchangeRates: ExchangeRateRepository,
     private val budget: BudgetRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val sync: SyncController = SyncController.Disabled,
 ) : ViewModel() {
 
     init {
@@ -101,7 +106,8 @@ class ExpenseListViewModel(
             currentMonth,
             exchangeRates.observeRates(),
             budget.observeLimit(),
-        ) { expenses, month, rates, limitMinor ->
+            sync.observeIsSyncing(),
+        ) { expenses, month, rates, limitMinor, syncing ->
             val summary = ExpenseSummaries.forMonth(expenses, month)
             val limit = limitMinor?.let { MoneyTotal(Currencies.HOME, it) }
             ExpenseListUiState(
@@ -110,6 +116,8 @@ class ExpenseListViewModel(
                 conversion = conversionOf(summary, rates),
                 budgetLimit = limit,
                 budgetStatus = limit?.let { l -> summary.totalInHome(rates)?.let { BudgetStatus(l, it) } },
+                syncEnabled = sync.isEnabled,
+                isSyncing = syncing,
             )
         }
         .stateIn(
@@ -118,6 +126,14 @@ class ExpenseListViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = ExpenseListUiState(),
         )
+
+    /**
+     * The Sync button. Saving already syncs, and a periodic sync runs hourly; this is for pulling
+     * in another phone's changes now instead of at the next hourly run.
+     */
+    fun syncNow() {
+        if (sync.isEnabled) sync.syncNow()
+    }
 
     /** [limitMinor] in the home currency, or null to remove the budget. */
     fun setBudget(limitMinor: Long?) {
@@ -154,6 +170,7 @@ class ExpenseListViewModel(
                     ServiceLocator.expenseRepository(context),
                     ServiceLocator.exchangeRateRepository(context),
                     ServiceLocator.budgetRepository(context),
+                    sync = ServiceLocator.syncController(context),
                 )
             }
         }

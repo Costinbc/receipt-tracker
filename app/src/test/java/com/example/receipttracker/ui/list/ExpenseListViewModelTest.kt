@@ -1,6 +1,9 @@
 package com.example.receipttracker.ui.list
 
 import com.example.receipttracker.MainDispatcherRule
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import com.example.receipttracker.data.repository.FakeSyncController
 import com.example.receipttracker.data.repository.FakeBudgetRepository
 import com.example.receipttracker.data.repository.FakeExchangeRateRepository
 import com.example.receipttracker.data.repository.FakeExpenseRepository
@@ -212,6 +215,67 @@ private class MutableClock(var instant: Instant, private val zone: ZoneId = Zone
     override fun getZone(): ZoneId = zone
     override fun withZone(zone: ZoneId): Clock = MutableClock(instant, zone)
     override fun instant(): Instant = instant
+}
+
+class ExpenseListSyncStatusTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val clock = Clock.fixed(
+        LocalDate.of(2026, 3, 15).atStartOfDay(ZoneOffset.UTC).toInstant(),
+        ZoneOffset.UTC,
+    )
+
+    private val expenses = listOf(
+        Expense(1, "Lidl", 1_000, "RON", LocalDate.of(2026, 3, 9), Category.OTHER, pendingSync = true),
+        Expense(2, "Bolt", 2_000, "RON", LocalDate.of(2026, 3, 9), Category.OTHER, pendingSync = false),
+    )
+
+    private fun viewModel(sync: FakeSyncController) = ExpenseListViewModel(
+        FakeExpenseRepository(expenses), FakeExchangeRateRepository(), FakeBudgetRepository(), clock, sync,
+    )
+
+    @Test
+    fun `passes on which expenses are not on the server yet`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = viewModel(FakeSyncController())
+        backgroundScope.launchCollecting(viewModel)
+
+        assertTrue(viewModel.uiState.value.syncEnabled)
+        assertEquals(listOf(true, false), viewModel.uiState.value.expenses.map { it.pendingSync })
+    }
+
+    @Test
+    fun `local-only turns the sync state off`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = viewModel(FakeSyncController(isEnabled = false))
+        backgroundScope.launchCollecting(viewModel)
+
+        // Everything is "pending" when there is no server; the screen shows no mark or button then.
+        assertFalse(viewModel.uiState.value.syncEnabled)
+    }
+
+    @Test
+    fun `the sync button asks for a sync and shows when one is running`() = runTest(mainDispatcherRule.dispatcher) {
+        val sync = FakeSyncController()
+        val viewModel = viewModel(sync)
+        backgroundScope.launchCollecting(viewModel)
+
+        viewModel.syncNow()
+        assertEquals(1, sync.syncNowCalls)
+
+        sync.syncing.value = true
+        assertTrue(viewModel.uiState.value.isSyncing)
+        sync.syncing.value = false
+        assertFalse(viewModel.uiState.value.isSyncing)
+    }
+
+    @Test
+    fun `local-only ignores the sync button`() = runTest(mainDispatcherRule.dispatcher) {
+        val sync = FakeSyncController(isEnabled = false)
+        viewModel(sync).syncNow()
+
+        assertEquals(0, sync.syncNowCalls)
+    }
 }
 
 /** The state only produces values while something is collecting it, which is the point of it. */
