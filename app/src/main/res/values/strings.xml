@@ -1,3 +1,90 @@
 <resources>
     <string name="app_name">ReceiptTracker</string>
+
+    <!-- Shared actions -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_back">Back</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- Categories -->
+    <string name="category_food">Food</string>
+    <string name="category_groceries">Groceries</string>
+    <string name="category_transport">Transport</string>
+    <string name="category_shopping">Shopping</string>
+    <string name="category_bills">Bills</string>
+    <string name="category_other">Other</string>
+
+    <!-- Expense list -->
+    <string name="list_title">Expenses</string>
+    <string name="list_sync">Sync</string>
+    <string name="list_syncing">Syncing…</string>
+    <string name="list_add_expense">+ Add expense</string>
+    <string name="list_empty_title">No expenses yet</string>
+    <string name="list_empty_body">Add your first one and it stays on this phone, with or without a connection.</string>
+    <string name="list_not_synced">Not synced yet</string>
+    <!-- %1$s category, %2$s date -->
+    <string name="list_row_subtitle">%1$s · %2$s</string>
+
+    <!-- Month summary -->
+    <string name="summary_title">Spent this month</string>
+    <string name="summary_nothing_yet">Nothing yet</string>
+    <!-- %1$s home currency code, e.g. RON -->
+    <string name="summary_connect_for_total">Connect once to see the total in %1$s</string>
+    <!-- %1$s converted total, %2$s date of the rates -->
+    <string name="summary_converted_total">≈ %1$s · rates from %2$s</string>
+
+    <!-- Budget -->
+    <string name="budget_set">Set a monthly budget</string>
+    <string name="budget_change">Change budget</string>
+    <!-- %1$s budget limit -->
+    <string name="budget_connect_to_compare">Budget %1$s · connect once to compare</string>
+    <!-- %1$d percent used, %2$s budget limit -->
+    <string name="budget_progress">%1$d%% of %2$s budget</string>
+    <string name="budget_notifications_off">Notifications are off, so budget warnings only show here</string>
+    <string name="budget_turn_on_alerts">Turn on alerts</string>
+    <string name="budget_open_settings">Open settings</string>
+    <string name="budget_dialog_title">Monthly budget</string>
+    <!-- %1$s home currency code -->
+    <string name="budget_dialog_amount">Amount in %1$s</string>
+    <string name="budget_dialog_remove">Remove</string>
+
+    <!-- Notification permission rationale -->
+    <string name="alerts_rationale_title">Get budget alerts?</string>
+    <string name="alerts_rationale_body">ReceiptTracker sends a notification when this month\'s spending reaches 80% of your budget, and again if it goes over. Nothing else. Without it, the warnings only show on this screen.</string>
+    <string name="alerts_rationale_continue">Continue</string>
+    <string name="alerts_rationale_not_now">Not now</string>
+
+    <!-- Budget notification -->
+    <string name="notification_channel_budget_name">Budget alerts</string>
+    <string name="notification_channel_budget_description">When this month\'s spending nears or passes your budget</string>
+    <string name="notification_budget_exceeded">Monthly budget exceeded</string>
+    <!-- %1$d percent used -->
+    <string name="notification_budget_used">%1$d%% of your monthly budget used</string>
+    <!-- %1$s spent, %2$s limit -->
+    <string name="notification_budget_text">%1$s of %2$s this month</string>
+
+    <!-- Add / edit -->
+    <string name="add_title">Add expense</string>
+    <string name="edit_title">Edit expense</string>
+    <string name="add_merchant">Merchant</string>
+    <!-- %1$s currency code -->
+    <string name="add_total">Total (%1$s)</string>
+    <string name="add_currency">Currency</string>
+    <string name="add_category">Category</string>
+    <string name="add_note">Note (optional)</string>
+
+    <!-- Detail -->
+    <string name="detail_title_fallback">Expense</string>
+    <string name="detail_not_found">Expense not found</string>
+    <string name="detail_merchant">Merchant</string>
+    <string name="detail_date">Date</string>
+    <string name="detail_category">Category</string>
+    <string name="detail_note">Note</string>
+    <string name="detail_receipt">Receipt</string>
+    <string name="detail_no_receipt">No receipt photo yet</string>
+    <string name="detail_delete_title">Delete this expense?</string>
+    <!-- %1$s merchant, %2$s total -->
+    <string name="detail_delete_body">%1$s, %2$s. It is also removed from your other devices.</string>
 </resources>
