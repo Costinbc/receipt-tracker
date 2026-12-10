@@ -6,7 +6,6 @@ An offline-first Android expense tracker, built for the Mobile Computing course 
 
 - [app-idea.md](app-idea.md): the idea and the planned features.
 - [SYSTEMS.md](SYSTEMS.md): where data and work live (phone or cloud), and why.
-- [CONTRIBUTIONS.md](CONTRIBUTIONS.md): who owns which area, and a statement per member.
 - [AI_USE_LOG.md](AI_USE_LOG.md): how we used AI, per member.
 - [reflection.md](reflection.md): the M1 reflection and stress tests.
 
