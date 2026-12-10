@@ -67,6 +67,22 @@ class SupabaseExpenseApiTest {
     }
 
     @Test
+    fun `every row of a batch has the same keys, defaults included`() = runTest {
+        server.enqueue(MockResponse.Builder().code(201).build())
+
+        // One row at the defaults (no note, not deleted), one that is not.
+        api.upsert(listOf(dto, dto.copy(id = "second", note = "Dinner", deleted = true)))
+
+        val rows = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonArray.map { it.jsonObject }
+        // PostgREST needs matching keys in a bulk upsert; a missing "note" would also leave a
+        // cleared note unchanged on the server.
+        assertEquals(rows[0].keys, rows[1].keys)
+        assertEquals("\"\"", rows[0]["note"].toString())
+        assertEquals("false", rows[0]["deleted"].toString())
+        assertFalse(rows.any { "updated_at" in it })
+    }
+
+    @Test
     fun `changedSince asks for newer rows, oldest first, and reads them back`() = runTest {
         server.enqueue(
             MockResponse.Builder()

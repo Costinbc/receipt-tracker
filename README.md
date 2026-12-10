@@ -25,6 +25,27 @@ Without Supabase the app stays local-only. To try the Supabase backend:
    SUPABASE_URL=https://<project>.supabase.co
    SUPABASE_ANON_KEY=<anon key>
    ```
+3. Rebuild and install. The keys are read at build time, so a running app does not pick them up.
+
+### Checking that sync works
+
+The Supabase **Table Editor** shows the `expenses` table, so each step can be checked on both sides.
+Background sync waits for a network and may take a few seconds to start.
+
+1. **Upload:** add two expenses, one with a note and one without. Both rows appear in the table with
+   the same `id` the phone made, and a server-set `updated_at`.
+2. **Offline:** turn on airplane mode and add an expense. It is saved and listed at once. Turn
+   airplane mode off: the row reaches the table without opening the app again.
+3. **Another phone:** insert a row in the Table Editor (any new UUID as `id`, `deleted` false). It
+   shows up in the app at the next sync: after the next save, or within the hourly sync.
+4. **Delete from another phone:** set `deleted` to true on that row. It disappears from the app at the
+   next sync.
+
+The app has no edit or delete screen yet, so local edits, local deletes and conflicts are covered by
+the instrumented `ExpenseSyncerTest` against a fake server, not by this manual check.
+
+Android Studio's **App Inspection → Background Task Inspector** shows the sync work, its network
+constraint and its retries.
 
 ## Known limitation: no user accounts yet
 

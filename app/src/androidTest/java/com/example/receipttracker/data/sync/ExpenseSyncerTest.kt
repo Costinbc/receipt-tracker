@@ -105,12 +105,47 @@ class ExpenseSyncerTest {
     }
 
     @Test
-    fun pull_asksOnlyForChangesAfterTheCursor() = runTest {
+    fun pull_asksForChangesAfterTheCursorMinusTheOverlap() = runTest {
         cursor.value = Instant.parse("2026-12-08T10:00:00Z")
 
         syncer.sync()
 
-        assertEquals("gt.2026-12-08T10:00:00Z", server.lastUpdatedAtFilter)
+        assertEquals("gt.2026-12-08T09:59:30Z", server.lastUpdatedAtFilter)
+    }
+
+    @Test
+    fun pull_catchesARowCommittedLateWithAnOlderTimestamp() = runTest {
+        server.addFromAnotherPhone("Kaufland", updatedAt = "2026-12-08T10:00:10+00:00")
+        syncer.sync()
+
+        // Its transaction started before Kaufland's, so it is stamped earlier, but it committed
+        // only now, after this phone had already pulled past that time.
+        server.addFromAnotherPhone("Mega", updatedAt = "2026-12-08T10:00:05+00:00")
+        syncer.sync()
+
+        assertEquals(setOf("Kaufland", "Mega"), dao.observeAll().first().map { it.merchant }.toSet())
+    }
+
+    @Test
+    fun pull_neverMovesTheCursorBackwards() = runTest {
+        cursor.value = Instant.parse("2026-12-08T10:00:10Z")
+        // Inside the overlap window, but older than the cursor.
+        server.addFromAnotherPhone("Mega", updatedAt = "2026-12-08T10:00:05+00:00")
+
+        syncer.sync()
+
+        assertEquals(Instant.parse("2026-12-08T10:00:10Z"), cursor.value)
+    }
+
+    @Test
+    fun pull_seeingTheSameRowTwiceStoresItOnce() = runTest {
+        server.addFromAnotherPhone("Kaufland", updatedAt = "2026-12-08T10:00:10+00:00")
+
+        syncer.sync()
+        syncer.sync() // the overlap returns Kaufland again
+
+        assertEquals(listOf("Kaufland"), dao.observeAll().first().map { it.merchant })
+        assertTrue(dao.pendingSync().isEmpty())
     }
 
     private fun entity(merchant: String) = ExpenseEntity(

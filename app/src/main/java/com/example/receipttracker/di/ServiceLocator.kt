@@ -11,6 +11,7 @@ import com.example.receipttracker.data.remote.expenses.SupabaseAuthInterceptor
 import com.example.receipttracker.data.remote.expenses.SupabaseExpenseApi
 import com.example.receipttracker.data.remote.rates.FrankfurterApi
 import com.example.receipttracker.data.repository.DataStoreBudgetRepository
+import com.example.receipttracker.data.repository.PermissionHistory
 import com.example.receipttracker.data.repository.DefaultExchangeRateRepository
 import com.example.receipttracker.data.repository.RoomExpenseRepository
 import com.example.receipttracker.data.sync.DataStoreSyncCursorStore
@@ -60,8 +61,22 @@ object ServiceLocator {
             .build()
     }
 
-    /** Ignores fields we don't read, so the API adding one does not break the app. */
-    internal val json = Json { ignoreUnknownKeys = true }
+    /**
+     * ignoreUnknownKeys: the API adding a field does not break the app.
+     *
+     * encodeDefaults: every row of an upload carries every field. By default kotlinx leaves out
+     * fields still at their default value, so a row without a note had no "note" key while the
+     * next row had one. PostgREST requires all objects of a bulk upsert to have the same keys, and
+     * a missing key would also mean a cleared note never reaches the server.
+     *
+     * explicitNulls = false: null fields are still left out, so `updated_at` is never sent and the
+     * server always stamps it.
+     */
+    internal val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
 
     fun expenseRepository(context: Context): ExpenseRepository =
         expenseRepository ?: synchronized(this) {
@@ -112,6 +127,9 @@ object ServiceLocator {
 
     fun budgetRepository(context: Context): BudgetRepository =
         DataStoreBudgetRepository(context.applicationContext.settingsDataStore)
+
+    fun permissionHistory(context: Context): PermissionHistory =
+        PermissionHistory(context.applicationContext.settingsDataStore)
 
     fun budgetAlertChecker(context: Context): BudgetAlertChecker = BudgetAlertChecker(
         expenses = expenseRepository(context),
