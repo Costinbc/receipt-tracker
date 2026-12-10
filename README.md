@@ -1,7 +1,32 @@
 # ReceiptTracker
 
 An offline-first Android expense tracker, built for the Mobile Computing course (UPB, 2026–2027).
-See [app-idea.md](app-idea.md) for the idea and the planned features.
+
+## Project documents
+
+- [app-idea.md](app-idea.md): the idea and the planned features.
+- [SYSTEMS.md](SYSTEMS.md): where data and work live (phone or cloud), and why.
+- [CONTRIBUTIONS.md](CONTRIBUTIONS.md): who owns which area, and a statement per member.
+- [AI_USE_LOG.md](AI_USE_LOG.md): how we used AI, per member.
+- [reflection.md](reflection.md): the M1 reflection and stress tests.
+
+## Architecture
+
+MVVM with one-way data flow. Composables are stateless and only render a ViewModel's state. The
+ViewModels talk to repository interfaces, so tests can use fakes. Room is the single source of
+truth: the UI observes it and never waits for the network.
+
+| Package | What it holds |
+|---|---|
+| `ui` | Compose screens, their ViewModels and the navigation graph |
+| `domain` | Models (expense, money, budget, month summary) and the repository interfaces |
+| `data/local` | Room database, DAO and migrations |
+| `data/remote` | Retrofit clients for Supabase (expenses) and Frankfurter (exchange rates) |
+| `data/repository` | Repository implementations over Room, the APIs and DataStore |
+| `data/sync` | Sync logic and the WorkManager jobs that run it |
+| `budget` | Monthly budget check and its notification |
+| `receipt` | On-device parser that finds the total in receipt text |
+| `di` | `ServiceLocator`, which builds and shares the dependencies |
 
 ## Build and run
 
@@ -9,8 +34,12 @@ Open the project in Android Studio and run the `app` configuration, or from a te
 
 ```
 ./gradlew installDebug
-./gradlew testDebugUnitTest
+./gradlew testDebugUnitTest          # JVM unit tests
+./gradlew connectedDebugAndroidTest  # Room, sync and UI tests; needs an emulator or a phone
+./gradlew lintDebug                  # Android Lint
 ```
+
+CI builds the app and runs the unit tests on every pull request.
 
 The app works fully without any setup. Exchange rates come from [Frankfurter](https://frankfurter.dev)
 and need no key.
