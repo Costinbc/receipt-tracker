@@ -45,6 +45,12 @@ android {
         compose = true
         buildConfig = true
     }
+    lint {
+        warningsAsErrors = true
+        // "A newer version exists" changes with every upstream release, so it would fail CI on days
+        // nothing in this repo changed. Dependency bumps are done on purpose instead.
+        disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
+    }
     // The migration test opens the database at each exported schema version, so it needs them.
     sourceSets {
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
