@@ -9,6 +9,14 @@ An offline-first Android expense tracker, built for the Mobile Computing course 
 - [AI_USE_LOG.md](AI_USE_LOG.md): how we used AI, per member.
 - [reflection.md](reflection.md): the M1 reflection and stress tests.
 
+## Ownership
+
+| Milestone | Area | Owner | Main PRs |
+|---|---|---|---|
+| M2 | Architecture | Dragos (AndronicD) | #6 |
+| M2 | Persistence | Dragos (AndronicD) | #7 |
+| M2 | Networking and sync | Costin (Costinbc) | #12, #13 (built on Dragos's #9 and #10) |
+
 ## Architecture
 
 MVVM with one-way data flow. Composables are stateless and only render a ViewModel's state. The

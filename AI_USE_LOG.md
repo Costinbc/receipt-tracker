@@ -21,6 +21,12 @@ Each member keeps their own section (the project handout asks for this), and the
 |---|---|---|---|---|
 | 2026-10-31 | Find an app idea | Claude Code: gave it the handout and guidelines, asked for project ideas | A few app ideas, then feedback on our own ideas | It had bad or complicated ideas, we picked our receipt and expenses tracker idea because it has real life use and I would use it myself |
 | 2026-10-31 | Build the prototype | Claude Code: I set up the git repo and told it to create a draft. Then to add the fake data. | Compose screens, fake data, navigation | Ran it on the emulator to check if it loads successfully and it did |
+| 2026-12-05 | Review Dragos's PRs #6 and #7 | Claude Code: asked it to review both PRs and look for actual bugs that could impact users | A list of possible bugs, like Save inserting twice on a quick double tap | Checked each one in the code before posting. Also asked Dragos to run the emulator tests, since CI only runs the JVM ones |
+| 2026-12-08 | Review Dragos's PRs #9 and #10 | Claude Code: same, a review against the M2 requirements | A few comments, plus a claim that some uploads would fail | Posted the comments I agreed with. It was too sure about the upload bug and even quoted an error it never checked, so I made it prove it first. (it couldn't find it in the documentation) However, the bug was real and I fixed it in #12 |
+| 2026-12-09 | Test sync against our real Supabase project (#12) | Claude Code: I set up the project in supabase and tested it, also asked CC to do a check | Fixes for the two bugs it found and a manual test list in the README | All tests passed on the fake server but the real one rejected everything, so this was worth doing.  |
+| 2026-12-09 | Notification permission (#12) | Claude Code: asked for the permission flow from the project handout | An explanation before asking, and a way back after a refusal | Tried it on the emulator by refusing twice. Fixed the restart case Dragos found in review |
+| 2026-12-09 | Edit, delete and sync status (#13) | Claude Code: asked for edit and delete screens and a way to see what is not synced | Edit and delete screens, a "Not synced yet" mark and a Sync button | Tested offline on the emulator and checked the changes reached Supabase. Fixed Dragos's three review comments |
+| 2026-12-10 | Review Dragos's PRs #15 and #16 | Claude Code: asked if they need fixes and if they work with our changes | Two small merge conflicts and one build error | Had it actually try the merge in a copy instead of guessing. Everything builds and passes |
 
 ## Member 2: Andronic Dragos-Sebastian (AndronicD)
 
@@ -51,6 +57,10 @@ month-long `delay`, which drifts in deep sleep. It proposed a 15-minute sync, wh
 for little gain. It also wrote a test that relied on file renames that Windows does not allow. All
 of it compiled and passed locally. Each was caught by asking what Doze, the battery or a teammate's
 machine does to the code, a question the model did not ask itself.
+
+**M2 (Costin):** passing tests are not the same as working. Our sync tests all passed against a
+fake server, but the real one rejected every request the first time. AI also sounds just as sure
+when it is guessing, so I now ask where a claim comes from and only trust what I see working.
 
 ## Prompts worth remembering
 
