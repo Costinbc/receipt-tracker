@@ -38,7 +38,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.receipttracker.data.SampleExpenses
 import com.example.receipttracker.domain.model.BudgetLevel
 import com.example.receipttracker.domain.model.BudgetStatus
 import com.example.receipttracker.domain.model.Currencies
@@ -48,6 +47,9 @@ import com.example.receipttracker.domain.model.ExpenseSummary
 import com.example.receipttracker.domain.model.MoneyTotal
 import com.example.receipttracker.domain.model.formattedTotal
 import com.example.receipttracker.domain.model.parseTotalMinor
+import com.example.receipttracker.ui.common.NotificationAccess
+import com.example.receipttracker.ui.common.rememberNotificationAccess
+import com.example.receipttracker.ui.preview.SampleExpenses
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 import java.math.BigDecimal
 import java.time.LocalDate

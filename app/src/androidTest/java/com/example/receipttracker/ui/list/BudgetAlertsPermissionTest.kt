@@ -9,6 +9,7 @@ import com.example.receipttracker.domain.model.Category
 import com.example.receipttracker.domain.model.Expense
 import com.example.receipttracker.domain.model.ExpenseSummaries
 import com.example.receipttracker.domain.model.MoneyTotal
+import com.example.receipttracker.ui.common.NotificationAccess
 import com.example.receipttracker.ui.theme.ReceiptTrackerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule

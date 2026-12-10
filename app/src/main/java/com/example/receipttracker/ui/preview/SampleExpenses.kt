@@ -1,11 +1,11 @@
-package com.example.receipttracker.data
+package com.example.receipttracker.ui.preview
 
 import com.example.receipttracker.domain.model.Category
 import com.example.receipttracker.domain.model.Expense
 import java.time.LocalDate
 
 /**
- * Rows for previews and tests only. Nothing writes these to the database: a fresh install starts
+ * Rows for Compose previews only. Nothing writes these to the database: a fresh install starts
  * empty, because fake Romanian shops would otherwise end up syncing to the backend as real data.
  *
  * Dates are relative to today rather than fixed, otherwise every expense falls out of the current
