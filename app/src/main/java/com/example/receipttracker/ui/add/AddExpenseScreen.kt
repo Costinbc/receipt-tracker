@@ -1,5 +1,6 @@
 package com.example.receipttracker.ui.add
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,8 +47,15 @@ fun AddExpenseRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.saved.collect { onSaved() }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.gone.collect {
+            Toast.makeText(context, R.string.add_expense_gone, Toast.LENGTH_LONG).show()
+            onBack()
+        }
     }
 
     AddExpenseScreen(

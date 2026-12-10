@@ -74,6 +74,7 @@
     <string name="add_currency">Currency</string>
     <string name="add_category">Category</string>
     <string name="add_note">Note (optional)</string>
+    <string name="add_expense_gone">This expense was deleted, so it can\'t be edited</string>
 
     <!-- Detail -->
     <string name="detail_title_fallback">Expense</string>

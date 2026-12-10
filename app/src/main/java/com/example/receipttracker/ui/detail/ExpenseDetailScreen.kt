@@ -95,7 +95,7 @@ fun ExpenseDetailScreen(
                 title = { Text(expense?.merchant ?: stringResource(R.string.detail_title_fallback)) },
                 navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) } },
                 actions = {
-                    if (expense != null) {
+                    if (expense != null && !uiState.isDeleting) {
                         TextButton(onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
                         TextButton(onClick = { confirmingDelete = true }) { Text(stringResource(R.string.action_delete)) }
                     }

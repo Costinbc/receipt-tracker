@@ -50,10 +50,7 @@ data class ExpenseListUiState(
     /** False when the app runs local-only; then there is no sync button and no "not synced" mark. */
     val syncEnabled: Boolean = false,
     val isSyncing: Boolean = false,
-) {
-    /** Expenses saved here but not on the server yet. Zero when sync is off: nothing is waiting. */
-    val pendingCount: Int get() = if (syncEnabled) expenses.count { it.pendingSync } else 0
-}
+)
 
 /** Whether the month card can add a single home-currency total under the per-currency ones. */
 sealed interface Conversion {
