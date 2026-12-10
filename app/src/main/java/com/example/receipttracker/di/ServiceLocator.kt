@@ -11,6 +11,7 @@ import com.example.receipttracker.data.remote.expenses.SupabaseAuthInterceptor
 import com.example.receipttracker.data.remote.expenses.SupabaseExpenseApi
 import com.example.receipttracker.data.remote.rates.FrankfurterApi
 import com.example.receipttracker.data.repository.DataStoreBudgetRepository
+import com.example.receipttracker.data.repository.PermissionHistory
 import com.example.receipttracker.data.repository.DefaultExchangeRateRepository
 import com.example.receipttracker.data.repository.RoomExpenseRepository
 import com.example.receipttracker.data.sync.DataStoreSyncCursorStore
@@ -128,6 +129,9 @@ object ServiceLocator {
 
     fun budgetRepository(context: Context): BudgetRepository =
         DataStoreBudgetRepository(context.applicationContext.settingsDataStore)
+
+    fun permissionHistory(context: Context): PermissionHistory =
+        PermissionHistory(context.applicationContext.settingsDataStore)
 
     fun budgetAlertChecker(context: Context): BudgetAlertChecker = BudgetAlertChecker(
         expenses = expenseRepository(context),

@@ -68,6 +68,10 @@ class AddExpenseViewModel(
     private val savedEvents = Channel<Unit>(Channel.BUFFERED)
     val saved: Flow<Unit> = savedEvents.receiveAsFlow()
 
+    // Editing only: the expense was deleted (here or on another phone) while the form was open.
+    private val goneEvents = Channel<Unit>(Channel.BUFFERED)
+    val gone: Flow<Unit> = goneEvents.receiveAsFlow()
+
     // Not in the SavedStateHandle: an insert that was in flight does not survive process death,
     // so restoring "saving" would leave the button disabled forever.
     private val isSaving = MutableStateFlow(false)
@@ -102,8 +106,11 @@ class AddExpenseViewModel(
     }
 
     private suspend fun loadForEditing(id: Long) {
-        // Gone (deleted meanwhile, or synced away): the form stays empty and cannot be saved.
-        val expense = repository.observeExpense(id).first() ?: return
+        val expense = repository.observeExpense(id).first()
+        if (expense == null) {
+            goneEvents.send(Unit)
+            return
+        }
         savedStateHandle[KEY_MERCHANT] = expense.merchant
         // The form's own format, so it parses back to exactly the stored amount.
         savedStateHandle[KEY_TOTAL] = BigDecimal.valueOf(expense.totalMinor, 2).toPlainString()
@@ -159,7 +166,12 @@ class AddExpenseViewModel(
                     )
                 } else {
                     // What the form does not show (the date, the receipt photo) is kept as stored.
-                    val stored = repository.observeExpense(editingId).first() ?: return@launch
+                    val stored = repository.observeExpense(editingId).first()
+                    if (stored == null) {
+                        // Saving would bring back a deleted expense, so tell the user and close.
+                        goneEvents.send(Unit)
+                        return@launch
+                    }
                     repository.update(
                         stored.copy(
                             merchant = state.merchant.trim(),

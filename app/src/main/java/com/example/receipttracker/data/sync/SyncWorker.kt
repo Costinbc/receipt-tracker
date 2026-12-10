@@ -3,6 +3,7 @@ package com.example.receipttracker.data.sync
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
+import com.example.receipttracker.BuildConfig
 import androidx.work.WorkerParameters
 import com.example.receipttracker.di.ServiceLocator
 import kotlinx.coroutines.CancellationException
@@ -27,8 +28,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             throw e
         } catch (e: Exception) {
             // The worker's only output is success/retry/failure, so without this a rejected request
-            // (a 401 from missing table privileges, say) fails with no trace of why.
-            val body = (e as? HttpException)?.response()?.errorBody()?.string()
+            // (a 401 from missing table privileges, say) fails with no trace of why. The server's
+            // response body only in debug builds: it can echo row data, which has no place in the
+            // log of a release build. There the status code (in e) is still logged.
+            val body = if (BuildConfig.DEBUG) (e as? HttpException)?.response()?.errorBody()?.string() else null
             Log.w(TAG, "Sync failed (attempt ${runAttemptCount + 1}): ${body ?: e}", e)
             resultFor(e)
         }

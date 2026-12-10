@@ -92,7 +92,7 @@ fun ExpenseDetailScreen(
                 title = { Text(expense?.merchant ?: "Expense") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
                 actions = {
-                    if (expense != null) {
+                    if (expense != null && !uiState.isDeleting) {
                         TextButton(onClick = onEdit) { Text("Edit") }
                         TextButton(onClick = { confirmingDelete = true }) { Text("Delete") }
                     }

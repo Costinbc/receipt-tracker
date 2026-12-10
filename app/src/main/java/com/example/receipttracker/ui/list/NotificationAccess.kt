@@ -14,13 +14,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.receipttracker.data.repository.PermissionHistory
+import com.example.receipttracker.di.ServiceLocator
+import kotlinx.coroutines.launch
 
 /** Whether budget alerts can reach the user, and what the app can still do about it if not. */
 enum class NotificationAccess {
@@ -49,24 +53,26 @@ class NotificationAccessState(
  * because the user can change it in system settings while the app is in the background.
  */
 @Composable
-fun rememberNotificationAccess(): NotificationAccessState {
+fun rememberNotificationAccess(
+    // Remembered: a new instance on each recomposition would restart collecting its flow.
+    history: PermissionHistory = LocalContext.current.let { remember(it) { ServiceLocator.permissionHistory(it) } },
+): NotificationAccessState {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(notificationsEnabled(context)) }
-    // Saved, so the state survives rotation and process death. After a full restart it is false
-    // again; the first request then returns at once without a dialog and sets it back.
-    var refusedForGood by rememberSaveable { mutableStateOf(false) }
+    var rationale by remember { mutableStateOf(shouldShowRationale(context)) }
+    // Stored, not kept in the screen: after a restart a permanent refusal must still read as one.
+    val askedBefore by history.askedForNotifications.collectAsStateWithLifecycle(initialValue = false)
 
     LifecycleResumeEffect(Unit) {
         enabled = notificationsEnabled(context)
-        if (enabled) refusedForGood = false
+        rationale = shouldShowRationale(context)
         onPauseOrDispose {}
     }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         enabled = notificationsEnabled(context)
-        // After a refusal, Android says "show a rationale" only while it will still show the dialog.
-        // A refusal with no rationale flag means further requests return false without asking.
-        if (!granted) refusedForGood = !shouldShowRationale(context)
+        rationale = shouldShowRationale(context)
     }
 
     val access = when {
@@ -75,13 +81,17 @@ fun rememberNotificationAccess(): NotificationAccessState {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> NotificationAccess.BLOCKED
         // Granted, but the app's notifications were switched off in settings.
         hasPermission(context) -> NotificationAccess.BLOCKED
-        refusedForGood -> NotificationAccess.BLOCKED
+        // Asked before and Android no longer wants a rationale: it was refused for good, and further
+        // requests would return "denied" without showing anything. After one refusal the rationale
+        // flag is true, so that case still counts as CAN_ASK.
+        askedBefore && !rationale -> NotificationAccess.BLOCKED
         else -> NotificationAccess.CAN_ASK
     }
     return NotificationAccessState(
         access = access,
         ask = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                scope.launch { history.markAskedForNotifications() }
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         },

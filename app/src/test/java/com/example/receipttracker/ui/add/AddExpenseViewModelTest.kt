@@ -204,12 +204,37 @@ class EditExpenseViewModelTest {
         }
 
     @Test
-    fun `an expense that no longer exists cannot be saved`() = runTest(mainDispatcherRule.dispatcher) {
-        val viewModel = AddExpenseViewModel(FakeExpenseRepository(), SavedStateHandle(), editingId = 42)
-        backgroundScope.launchCollecting(viewModel)
+    fun `opening an expense that no longer exists tells the screen to close`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = AddExpenseViewModel(FakeExpenseRepository(), SavedStateHandle(), editingId = 42)
+            var gone = 0
+            backgroundScope.launch { viewModel.gone.collect { gone++ } }
+            backgroundScope.launchCollecting(viewModel)
 
-        assertFalse(viewModel.uiState.value.canSave)
-    }
+            assertFalse(viewModel.uiState.value.canSave)
+            assertEquals(1, gone)
+        }
+
+    @Test
+    fun `saving after the expense was deleted meanwhile closes instead of bringing it back`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeExpenseRepository(listOf(stored))
+            val viewModel = AddExpenseViewModel(repository, SavedStateHandle(), editingId = 1)
+            var gone = 0
+            var saved = 0
+            backgroundScope.launch { viewModel.gone.collect { gone++ } }
+            backgroundScope.launch { viewModel.saved.collect { saved++ } }
+            backgroundScope.launchCollecting(viewModel)
+
+            repository.delete(1) // another phone deleted it, and a sync brought that in
+            viewModel.onMerchantChange("Lidl Obor")
+            viewModel.save()
+
+            assertTrue(repository.current.isEmpty())
+            assertEquals(1, gone)
+            assertEquals(0, saved)
+            assertFalse(viewModel.uiState.value.isSaving)
+        }
 }
 
 private fun CoroutineScope.launchCollecting(viewModel: AddExpenseViewModel) {
