@@ -25,10 +25,15 @@ class ExpenseDetailViewModelTest {
         val viewModel = ExpenseDetailViewModel(repository, expenseId = 1)
         var closed = 0
         backgroundScope.launch { viewModel.deleted.collect { closed++ } }
+        backgroundScope.launch { viewModel.uiState.collect { } }
 
         viewModel.delete()
 
         assertTrue(repository.current.isEmpty())
         assertEquals(1, closed)
+        // Still showing the expense on the way out, never "Expense not found".
+        val state = viewModel.uiState.value
+        assertEquals("Lidl", state.expense?.merchant)
+        assertTrue(state.isDeleting)
     }
 }

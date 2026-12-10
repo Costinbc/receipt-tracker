@@ -237,22 +237,21 @@ class ExpenseListSyncStatusTest {
     )
 
     @Test
-    fun `counts the expenses not on the server yet`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `passes on which expenses are not on the server yet`() = runTest(mainDispatcherRule.dispatcher) {
         val viewModel = viewModel(FakeSyncController())
         backgroundScope.launchCollecting(viewModel)
 
         assertTrue(viewModel.uiState.value.syncEnabled)
-        assertEquals(1, viewModel.uiState.value.pendingCount)
+        assertEquals(listOf(true, false), viewModel.uiState.value.expenses.map { it.pendingSync })
     }
 
     @Test
-    fun `local-only shows no sync state at all`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `local-only turns the sync state off`() = runTest(mainDispatcherRule.dispatcher) {
         val viewModel = viewModel(FakeSyncController(isEnabled = false))
         backgroundScope.launchCollecting(viewModel)
 
-        // Everything is "pending" when there is no server, which says nothing useful to the user.
+        // Everything is "pending" when there is no server; the screen shows no mark or button then.
         assertFalse(viewModel.uiState.value.syncEnabled)
-        assertEquals(0, viewModel.uiState.value.pendingCount)
     }
 
     @Test
